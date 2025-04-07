@@ -1,0 +1,14 @@
+node_modules
+.env
+config.json
+/history
+.history
+/temp
+/temp/*
+audio/*
+audio/temp/*
+audio/temp/*/*
+audio/temp/*/*/*
+audio/temp/*/*/*/*
+audio/temp/*/*/*/*/*
+audio/temp/*/*/*/*/*/*

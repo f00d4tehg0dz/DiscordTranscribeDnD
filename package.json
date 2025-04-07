@@ -1,0 +1,31 @@
+{
+  "name": "discordtranscribednd",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "keywords": [],
+  "description": "Discord bot for transcribing DnD sessions using OpenAI Whisper",
+  "type": "module",
+  "dependencies": {
+    "@discordjs/opus": "^0.10.0",
+    "@discordjs/voice": "^0.18.0",
+    "axios": "^1.8.4",
+    "discord.js": "^14.18.0",
+    "dotenv": "^16.4.7",
+    "fluent-ffmpeg": "^2.1.3",
+    "form-data": "^4.0.2",
+    "mongodb": "^6.3.0",
+    "mongoose": "^8.1.1",
+    "prism-media": "^1.3.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.23.0",
+    "eslint": "^9.23.0"
+  }
+}

@@ -1,0 +1,128 @@
+import mongoose from 'mongoose';
+import 'dotenv/config';
+
+// Define the MongoDB connection string from environment variable
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/discordTranscribe';
+
+// Connect to MongoDB
+mongoose.connect(MONGODB_URI)
+    .then(() => console.log('Connected to MongoDB'))
+    .catch(err => console.error('MongoDB connection error:', err));
+
+// Create Guild schema
+const guildSchema = new mongoose.Schema({
+    guildId: { type: String, required: true, unique: true },
+    voiceChannelId: { type: String, required: true },
+    textChannelId: { type: String },
+    summaryInterval: { type: Number, default: 30 * 60 * 1000 }, // Default 30 minutes
+    isActive: { type: Boolean, default: true },
+    registeredAt: { type: Date, default: Date.now },
+    updatedAt: { type: Date, default: Date.now }
+});
+
+// Create model from schema
+const Guild = mongoose.model('Guild', guildSchema);
+
+/**
+ * Register a new guild or update an existing one
+ * @param {string} guildId - Discord guild ID
+ * @param {string} voiceChannelId - Voice channel to monitor
+ * @param {string} textChannelId - Text channel for posting summaries
+ * @returns {Promise<Object>} - The created or updated guild document
+ */
+export async function registerGuild(guildId, voiceChannelId, textChannelId = null) {
+    try {
+        // Try to find the guild first
+        const existingGuild = await Guild.findOne({ guildId });
+        
+        if (existingGuild) {
+            // Update existing guild
+            existingGuild.voiceChannelId = voiceChannelId;
+            if (textChannelId) existingGuild.textChannelId = textChannelId;
+            existingGuild.isActive = true;
+            existingGuild.updatedAt = Date.now();
+            await existingGuild.save();
+            return existingGuild;
+        } else {
+            // Create new guild
+            const newGuild = new Guild({
+                guildId,
+                voiceChannelId,
+                textChannelId
+            });
+            await newGuild.save();
+            return newGuild;
+        }
+    } catch (error) {
+        console.error('Error registering guild:', error);
+        throw error;
+    }
+}
+
+/**
+ * Get guild configuration
+ * @param {string} guildId - Discord guild ID
+ * @returns {Promise<Object|null>} - Guild document or null if not found
+ */
+export async function getGuildConfig(guildId) {
+    try {
+        return await Guild.findOne({ guildId });
+    } catch (error) {
+        console.error('Error getting guild config:', error);
+        return null;
+    }
+}
+
+/**
+ * Update guild summary interval
+ * @param {string} guildId - Discord guild ID
+ * @param {number} intervalMinutes - Summary interval in minutes
+ * @returns {Promise<Object|null>} - Updated guild document or null if failed
+ */
+export async function updateSummaryInterval(guildId, intervalMinutes) {
+    try {
+        const guild = await Guild.findOne({ guildId });
+        if (!guild) return null;
+        
+        guild.summaryInterval = intervalMinutes * 60 * 1000; // Convert to milliseconds
+        guild.updatedAt = Date.now();
+        await guild.save();
+        return guild;
+    } catch (error) {
+        console.error('Error updating summary interval:', error);
+        return null;
+    }
+}
+
+/**
+ * Get all active guilds
+ * @returns {Promise<Array>} - Array of active guild documents
+ */
+export async function getAllActiveGuilds() {
+    try {
+        return await Guild.find({ isActive: true });
+    } catch (error) {
+        console.error('Error getting active guilds:', error);
+        return [];
+    }
+}
+
+/**
+ * Deactivate a guild
+ * @param {string} guildId - Discord guild ID
+ * @returns {Promise<boolean>} - Success status
+ */
+export async function deactivateGuild(guildId) {
+    try {
+        const guild = await Guild.findOne({ guildId });
+        if (!guild) return false;
+        
+        guild.isActive = false;
+        guild.updatedAt = Date.now();
+        await guild.save();
+        return true;
+    } catch (error) {
+        console.error('Error deactivating guild:', error);
+        return false;
+    }
+} 
