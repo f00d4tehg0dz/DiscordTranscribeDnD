@@ -13,6 +13,22 @@ if (!token || !guildId) {
 
 const commands = [
 	new SlashCommandBuilder()
+		.setName('namecampaign')
+		.setDescription('Set the name of your DnD campaign and designate the DM')
+		.addStringOption(option =>
+			option.setName('name')
+				.setDescription('The name of your campaign')
+				.setRequired(true))
+		.addUserOption(option =>
+			option.setName('dm')
+				.setDescription('The user who will be the DM')
+				.setRequired(true)),
+	
+	new SlashCommandBuilder()
+		.setName('deletecampaign')
+		.setDescription('Remove the campaign name and DM designation'),
+	
+	new SlashCommandBuilder()
 		.setName('summary')
 		.setDescription('Get a summary of the current DnD session'),
 	

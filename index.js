@@ -364,7 +364,7 @@ function storeTranscription(guildId, userId, text) {
 }
 
 // Generate a comprehensive summary
-function generateSummary(guildId, fromTime = null) {
+export function generateSummary(guildId, fromTime = null) {
 	const recordingState = activeRecordings.get(guildId);
 	if (!recordingState) return { text: '', metadata: {} };
 	
@@ -694,7 +694,7 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 		await interaction.reply(helpMessage);
 	}
 	else if (commandName === 'summary') {
-		const recordingState = activeRecordings.get(interaction.guildId);
+		const recordingState = activeRecordings.get(guildId);
 		if (!recordingState) {
 			return interaction.reply({ 
 				content: 'No active recording session found. Register the bot first with `/register`.', 
@@ -702,11 +702,25 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			});
 		}
 		
-		const summary = generateSummary(interaction.guildId);
+		const summary = generateSummary(guildId);
 		if (summary.text.trim()) {
-			const header = `# DnD Session Summary\n\n`;
-			const footer = `\n\n*Session duration: ${summary.metadata.sessionDuration}*`;
-			await interaction.reply(header + summary.text + footer);
+			// Split the summary into Discord-friendly chunks
+			const chunks = splitSummaryForDiscord(
+				summary.text,
+				summary.metadata.campaignName,
+				summary.metadata.sessionDuration
+			);
+			
+			// Send each chunk as a separate message
+			for (let i = 0; i < chunks.length; i++) {
+				if (i === 0) {
+					// First message can be a reply
+					await interaction.reply(chunks[i]);
+				} else {
+					// Subsequent messages need to be sent to the channel
+					await interaction.channel.send(chunks[i]);
+				}
+			}
 		} else {
 			await interaction.reply('No transcriptions available yet.');
 		}

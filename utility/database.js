@@ -16,6 +16,8 @@ const guildSchema = new mongoose.Schema({
     textChannelId: { type: String },
     summaryInterval: { type: Number, default: 30 * 60 * 1000 }, // Default 30 minutes
     isActive: { type: Boolean, default: true },
+    campaignName: { type: String, default: 'DnD Campaign Session' },
+    dmUserId: { type: String },
     registeredAt: { type: Date, default: Date.now },
     updatedAt: { type: Date, default: Date.now }
 });
@@ -124,5 +126,53 @@ export async function deactivateGuild(guildId) {
     } catch (error) {
         console.error('Error deactivating guild:', error);
         return false;
+    }
+}
+
+/**
+ * Set campaign name and DM for a guild
+ * @param {string} guildId - Discord guild ID
+ * @param {string} campaignName - Name of the campaign
+ * @param {string} dmUserId - Discord user ID of the DM
+ * @returns {Promise<Object>} - The updated guild document
+ */
+export async function setCampaignInfo(guildId, campaignName, dmUserId) {
+    try {
+        const guild = await Guild.findOne({ guildId });
+        if (!guild) {
+            throw new Error('Guild not found');
+        }
+
+        guild.campaignName = campaignName;
+        guild.dmUserId = dmUserId;
+        guild.updatedAt = new Date();
+        await guild.save();
+        return guild;
+    } catch (error) {
+        console.error('Error setting campaign info:', error);
+        throw error;
+    }
+}
+
+/**
+ * Remove campaign name and DM for a guild
+ * @param {string} guildId - Discord guild ID
+ * @returns {Promise<Object>} - The updated guild document
+ */
+export async function removeCampaignInfo(guildId) {
+    try {
+        const guild = await Guild.findOne({ guildId });
+        if (!guild) {
+            throw new Error('Guild not found');
+        }
+
+        guild.campaignName = 'DnD Campaign Session';
+        guild.dmUserId = null;
+        guild.updatedAt = new Date();
+        await guild.save();
+        return guild;
+    } catch (error) {
+        console.error('Error removing campaign info:', error);
+        throw error;
     }
 } 
