@@ -83,7 +83,17 @@ export async function createWhisperTranscription(filePath) {
 		
 		// Check for successful response
 		if (response.data && response.data.text) {
-			return response.data.text.trim();
+			const transcribedText = response.data.text.trim();
+			// Check if the transcribed text is empty or contains only non-speech sounds
+			if (!transcribedText || 
+				transcribedText.match(/^\s*$/) || 
+				transcribedText.match(/^\[.*\]$/) ||
+				transcribedText.toLowerCase().includes('background noise') ||
+				transcribedText.toLowerCase().includes('silence')) {
+				console.log('Empty or non-speech audio detected, returning empty result');
+				return '[No speech detected]';
+			}
+			return transcribedText;
 		} else {
 			console.error('Invalid response from Whisper API:', response.data);
 			return '[Transcription failed]';

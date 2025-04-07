@@ -73,7 +73,11 @@ client.once(Events.ClientReady, async (c) => {
 			
 			new SlashCommandBuilder()
 				.setName('help')
-				.setDescription('Get help with using the bot')
+				.setDescription('Get help with using the bot'),
+				
+			new SlashCommandBuilder()
+				.setName('unregister')
+				.setDescription('Completely remove the bot from your server')
 		];
 		
 		const rest = new REST({ version: '10' }).setToken(token);
@@ -111,8 +115,12 @@ async function registerGuildCommands(clientId, guildId) {
 						.setRequired(true)),
 			
 			new SlashCommandBuilder()
-				.setName('unregister')
-				.setDescription('Unregister the bot from this server')
+				.setName('endsession')
+				.setDescription('End session and the bot will leave the channel'),
+			
+			new SlashCommandBuilder()
+				.setName('startsession')
+				.setDescription('Start the game session and the bot will join the channel')
 		];
 		
 		const rest = new REST({ version: '10' }).setToken(token);
@@ -335,7 +343,10 @@ async function processAudioBuffer(bufferKey, userName, guildId) {
 // Store transcription with timestamp
 function storeTranscription(guildId, userId, text) {
 	// Filter out useless or too-short transcriptions
-	if (!text || text.trim().length === 0 || text === '[Transcription failed]' || text === '[Audio too short]') {
+	if (!text || text.trim().length === 0 || 
+	    text === '[Transcription failed]' || 
+	    text === '[Audio too short]' ||
+	    text === '[No speech detected]') {
 		return;
 	}
 	
@@ -370,26 +381,58 @@ function generateSummary(guildId, fromTime = null) {
 		relevantTranscriptions = transcriptions;
 	}
 	
-	// Group consecutive messages from the same user
+	// Sort all transcriptions chronologically
+	const allTranscriptionsSorted = [];
 	Object.entries(relevantTranscriptions).forEach(([userId, userTranscriptions]) => {
-		if (userTranscriptions.length === 0) return;
-		
-		const userName = users[userId];
-		let currentBlock = [];
-		
-		userTranscriptions.forEach((t, i) => {
-			currentBlock.push(t.text);
-			
-			// If this is the last message or next message is from a different time context
-			if (i === userTranscriptions.length - 1 || 
-				(userTranscriptions[i+1].timestamp - t.timestamp) > 30000) { // 30 seconds gap
-				if (currentBlock.length > 0) {
-					summaryLines.push(`**${userName}**: ${currentBlock.join(' ')}`);
-					currentBlock = [];
-				}
-			}
+		userTranscriptions.forEach(t => {
+			allTranscriptionsSorted.push({
+				userId,
+				text: t.text,
+				timestamp: t.timestamp
+			});
 		});
 	});
+	
+	// Sort by timestamp
+	allTranscriptionsSorted.sort((a, b) => a.timestamp - b.timestamp);
+	
+	// Group by speaker with timestamps and intelligent paragraph breaks
+	let currentSpeaker = null;
+	let currentMessages = [];
+	let lastTimestamp = null;
+	
+	// Process all transcriptions in chronological order
+	allTranscriptionsSorted.forEach((t, i) => {
+		const userName = users[t.userId];
+		const formattedTime = formatTime(t.timestamp);
+		
+		// If new speaker or significant time gap (2 minutes)
+		if (currentSpeaker !== t.userId || 
+			(lastTimestamp && (t.timestamp - lastTimestamp) > 120000)) {
+			
+			// Output previous speaker's content if any
+			if (currentMessages.length > 0) {
+				// Add formatted messages with appropriate line breaks
+				const formattedContent = formatMessageContent(currentMessages);
+				summaryLines.push(`**${users[currentSpeaker]}** (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
+			}
+			
+			// Start new speaker group
+			currentSpeaker = t.userId;
+			currentMessages = [{text: t.text, timestamp: t.timestamp}];
+		} else {
+			// Continue with same speaker
+			currentMessages.push({text: t.text, timestamp: t.timestamp});
+		}
+		
+		lastTimestamp = t.timestamp;
+	});
+	
+	// Don't forget the last speaker
+	if (currentMessages.length > 0) {
+		const formattedContent = formatMessageContent(currentMessages);
+		summaryLines.push(`**${users[currentSpeaker]}** (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
+	}
 	
 	// Add session time information
 	const sessionDuration = recordingState.sessionStart ? timeSince(recordingState.sessionStart) : 'unknown duration';
@@ -402,6 +445,64 @@ function generateSummary(guildId, fromTime = null) {
 			timestamp: new Date()
 		}
 	};
+}
+
+// Format timestamp for display
+function formatTime(timestamp) {
+	const date = new Date(timestamp);
+	return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+}
+
+// Format message content with appropriate line breaks
+function formatMessageContent(messages) {
+	// Join messages with appropriate breaks
+	let formattedText = '';
+	
+	messages.forEach((message, i) => {
+		const text = message.text.trim();
+		
+		// Skip empty messages
+		if (!text) return;
+		
+		// Check if this should be a new paragraph
+		const isParagraphBreak = shouldBreakParagraph(text, i > 0 ? messages[i-1].text : '');
+		
+		if (i === 0) {
+			formattedText = text;
+		} else if (isParagraphBreak) {
+			formattedText += `\n\n${text}`;
+		} else {
+			formattedText += ` ${text}`;
+		}
+	});
+	
+	return formattedText;
+}
+
+// Determine if we should create a paragraph break between messages
+function shouldBreakParagraph(currentText, previousText) {
+	// If no previous text, no need for break
+	if (!previousText) return false;
+	
+	// If current text starts with paragraph indicators
+	if (/^(([A-Z][a-z]+ )?[A-Z][a-z]+ says:|"[A-Z]|I |We |The |Then |After |Before |Meanwhile|Suddenly)/i.test(currentText)) {
+		return true;
+	}
+	
+	// If previous text ends with strong punctuation
+	if (/[.!?]\s*$/.test(previousText)) {
+		// If current text starts with capital letter, likely new thought
+		if (/^[A-Z]/.test(currentText)) {
+			return true;
+		}
+	}
+	
+	// If there's a scene transition or character action
+	if (/^\*|^\[.*\]$|^-/.test(currentText)) {
+		return true;
+	}
+	
+	return false;
 }
 
 // Helper function to format time elapsed
@@ -547,10 +648,10 @@ This bot will listen to voice conversations in <#${voiceChannel.id}> and create 
 **Important Privacy Notice:**
 - Voice conversations will be recorded and sent to OpenAI's Whisper API for transcription
 - Transcriptions are stored locally and in memory for summary generation
+- Use \`/startsession\` to start a new DnD session
 - Use \`/summary\` to get a full summary of the session
 - Use \`/interval\` to change how often automatic summaries are generated
-
-To unregister the bot, use \`/unregister\`
+- Use \`/endsession\` to end the current session
 `;
 				
 				await interaction.reply(disclaimer);
@@ -580,9 +681,11 @@ This bot transcribes voice conversations and generates summaries for DnD session
 - Optionally select a text channel for summaries
 
 **Commands:**
+- \`/startsession\` - Start the DnD session and join the voice channel
+- \`/endsession\` - End the current session and leave the voice channel
 - \`/summary\` - Get a complete summary of the current session
 - \`/interval [minutes]\` - Set how often automatic summaries are generated
-- \`/unregister\` - Remove the bot from your server
+- \`/unregister\` - Completely remove the bot from your server
 
 **How it works:**
 The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time.
@@ -632,6 +735,93 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			await interaction.reply('Please provide a valid interval in minutes.');
 		}
 	}
+	else if (commandName === 'startsession') {
+		try {
+			// Get the guild configuration from the database
+			const guildConfig = await getGuildConfig(interaction.guildId);
+			
+			if (!guildConfig) {
+				return interaction.reply({ 
+					content: 'This server has not been registered yet. Use `/register` first to set up the bot.', 
+					ephemeral: true 
+				});
+			}
+			
+			// Check if a session is already active
+			if (activeConnections.has(interaction.guildId)) {
+				return interaction.reply({ 
+					content: 'A session is already active. Use `/endsession` first to end the current session.', 
+					ephemeral: true 
+				});
+			}
+			
+			// Connect to the voice channel
+			const success = await setupVoiceConnection(interaction.guildId, guildConfig.voiceChannelId);
+			
+			if (success) {
+				// Find the voice channel
+				const guild = client.guilds.cache.get(interaction.guildId);
+				const voiceChannel = guild.channels.cache.get(guildConfig.voiceChannelId);
+				
+				await interaction.reply(`DnD session started in <#${voiceChannel.id}>. Voice transcription is now active. Use \`/endsession\` when you're done.`);
+			} else {
+				await interaction.reply({ 
+					content: 'Failed to connect to the voice channel. Please check permissions and try again.', 
+					ephemeral: true 
+				});
+			}
+		} catch (error) {
+			console.error('Error starting session:', error);
+			await interaction.reply({ 
+				content: 'An error occurred while starting the session. Please try again later.', 
+				ephemeral: true 
+			});
+		}
+	}
+	else if (commandName === 'endsession') {
+		// Check if user has admin permissions
+		if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+			return interaction.reply({ 
+				content: 'You need administrator permissions to end the session.', 
+				ephemeral: true 
+			});
+		}
+		
+		try {
+			// Check if there's an active session
+			if (!activeConnections.has(interaction.guildId)) {
+				return interaction.reply({ 
+					content: 'No active session found. Use `/startsession` to start a new session.', 
+					ephemeral: true 
+				});
+			}
+			
+			// Close voice connection if active
+			const connection = activeConnections.get(interaction.guildId);
+			connection.destroy();
+			activeConnections.delete(interaction.guildId);
+			
+			// Clear recording state
+			if (activeRecordings.has(interaction.guildId)) {
+				const recordingState = activeRecordings.get(interaction.guildId);
+				if (recordingState.summaryTimer) {
+					clearInterval(recordingState.summaryTimer);
+				}
+				activeRecordings.delete(interaction.guildId);
+			}
+			
+			// No need to deactivate in database, just end the session
+			// await deactivateGuild(interaction.guildId);
+			
+			await interaction.reply('Session has been ended. Voice recording and transcription have stopped.');
+		} catch (error) {
+			console.error('Error during session end:', error);
+			await interaction.reply({ 
+				content: 'An error occurred during session end. Please try again later.', 
+				ephemeral: true 
+			});
+		}
+	}
 	else if (commandName === 'unregister') {
 		// Check if user has admin permissions
 		if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
@@ -642,14 +832,13 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 		}
 		
 		try {
-			// Close voice connection if active
+			// End any active sessions first
 			if (activeConnections.has(interaction.guildId)) {
 				const connection = activeConnections.get(interaction.guildId);
 				connection.destroy();
 				activeConnections.delete(interaction.guildId);
 			}
 			
-			// Clear recording state
 			if (activeRecordings.has(interaction.guildId)) {
 				const recordingState = activeRecordings.get(interaction.guildId);
 				if (recordingState.summaryTimer) {
@@ -661,7 +850,18 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			// Deactivate in database
 			await deactivateGuild(interaction.guildId);
 			
-			await interaction.reply('Bot has been unregistered from this server. Voice recording and transcription have stopped.');
+			// Remove guild-specific commands
+			try {
+				const rest = new REST({ version: '10' }).setToken(token);
+				await rest.put(
+					Routes.applicationGuildCommands(client.user.id, interaction.guildId),
+					{ body: [] } // Empty array to remove all guild commands
+				);
+			} catch (cmdError) {
+				console.error('Error removing guild commands:', cmdError);
+			}
+			
+			await interaction.reply('Bot has been completely unregistered from this server. All commands and functionality have been removed.');
 		} catch (error) {
 			console.error('Error during unregistration:', error);
 			await interaction.reply({ 
@@ -688,8 +888,9 @@ Thank you for adding me to your server! I can transcribe your DnD sessions and c
 
 To get started:
 1. Use \`/register\` to set up which voice channel I should listen to
-2. Join that voice channel and start your DnD session
+2. Use \`/startsession\` to start your DnD session and I'll join the voice channel
 3. I'll create transcriptions and periodic summaries automatically
+4. When finished, use \`/endsession\` to end the session
 
 For more information, use \`/help\`
 `;
