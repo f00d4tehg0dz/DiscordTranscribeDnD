@@ -2,12 +2,22 @@ import mongoose from 'mongoose';
 import 'dotenv/config';
 
 // Define the MongoDB connection string from environment variable
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/discordTranscribe';
+const MONGODB_URI = process.env.MONGODB_URI;
 
-// Connect to MongoDB
-mongoose.connect(MONGODB_URI)
-    .then(() => console.log('Connected to MongoDB'))
-    .catch(err => console.error('MongoDB connection error:', err));
+/**
+ * Connect to MongoDSSB
+ * @returns {Promise<mongoose.Connection>} - The MongoDB connection
+ */
+export async function connectDB() {
+    try {
+        await mongoose.connect(MONGODB_URI);
+        console.log('Connected to MongoDB');
+        return mongoose.connection;
+    } catch (err) {
+        console.error('MongoDB connection error:', err);
+        throw err;
+    }
+}
 
 // Create Guild schema
 const guildSchema = new mongoose.Schema({

@@ -1,4 +1,23 @@
 import { formatTime, formatMessageContent, timeSince } from './formatting.js';
+import { connectDB } from './database.js';
+import Summary from '../models/Summary.js';
+import Campaign from '../models/Campaign.js';
+import crypto from 'crypto';
+
+const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex');
+
+const encrypt = (text) => {
+  const iv = crypto.randomBytes(16);
+  const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(ENCRYPTION_KEY, 'hex'), iv);
+  let encrypted = cipher.update(text, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const authTag = cipher.getAuthTag();
+  return {
+    iv: iv.toString('hex'),
+    encryptedData: encrypted,
+    authTag: authTag.toString('hex')
+  };
+};
 
 // Determine if we should create a paragraph break between messages
 function shouldBreakParagraph(currentText, previousText) {
@@ -34,7 +53,7 @@ function shouldBreakParagraph(currentText, previousText) {
  * @param {Date} [fromTime=null] - Optional start time for filtering messages
  * @returns {Object} Summary object containing text and metadata
  */
-export function generateSummary(activeRecordings, users, guildId, fromTime = null) {
+export async function generateSummary(activeRecordings, users, guildId, fromTime = null) {
     const recordingState = activeRecordings.get(guildId);
     if (!recordingState) return { text: '', metadata: {} };
     
@@ -109,14 +128,55 @@ export function generateSummary(activeRecordings, users, guildId, fromTime = nul
     // Add session time information
     const sessionDuration = recordingState.sessionStart ? timeSince(recordingState.sessionStart) : 'unknown duration';
     
-    return {
-        text: summaryLines.join('\n\n'),
-        metadata: {
-            users: Object.values(users),
-            sessionDuration: sessionDuration,
-            timestamp: new Date(),
-            campaignName: recordingState.campaignName || 'DnD Campaign Session'
+    const summaryText = summaryLines.join('\n\n');
+    const summaryMetadata = {
+        users: Object.values(users),
+        sessionDuration: sessionDuration,
+        timestamp: new Date(),
+        campaignName: recordingState.campaignName || 'DnD Campaign Session'
+    };
+
+    // Store summary in MongoDB
+    try {
+        await connectDB();
+        
+        // Find or create campaign
+        let campaign = await Campaign.findOne({ guildId });
+        if (!campaign) {
+            campaign = new Campaign({
+                guildId,
+                name: recordingState.campaignName || 'DnD Campaign Session',
+                dmUserId: recordingState.dmUserId
+            });
+            await campaign.save();
         }
+        
+        // Get next session number
+        const lastSummary = await Summary.findOne({ guildId }).sort({ sessionNumber: -1 });
+        const sessionNumber = lastSummary ? lastSummary.sessionNumber + 1 : 1;
+        
+        // Create and encrypt summary
+        const summary = new Summary({
+            guildId,
+            campaignId: campaign._id,
+            sessionNumber,
+            sessionStart: recordingState.sessionStart,
+            sessionEnd: new Date(),
+            encryptedSummary: encrypt(summaryText),
+            participants: Object.entries(users).map(([userId, username]) => ({
+                userId,
+                username,
+                isDM: userId === recordingState.dmUserId
+            }))
+        });
+        await summary.save();
+    } catch (error) {
+        console.error('Error saving summary to database:', error);
+    }
+
+    return {
+        text: summaryText,
+        metadata: summaryMetadata
     };
 }
 

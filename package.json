@@ -26,17 +26,36 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.23.0",
+    "@jest/globals": "^29.7.0",
+    "@types/jest": "^29.5.14",
     "eslint": "^9.23.0",
     "jest": "^29.7.0",
-    "@jest/globals": "^29.7.0"
+    "ts-jest": "^29.3.1",
+    "typescript": "^5.8.3"
   },
   "jest": {
+    "preset": "ts-jest",
     "testEnvironment": "node",
-    "transform": {},
-    "moduleFileExtensions": ["js", "mjs"],
-    "testMatch": ["**/test/**/*.test.js"],
+    "transform": {
+      "^.+\\.tsx?$": "ts-jest"
+    },
     "moduleNameMapper": {
       "^(\\.{1,2}/.*)\\.js$": "$1"
-    }
+    },
+    "testMatch": [
+      "**/test/**/*.test.js"
+    ],
+    "moduleFileExtensions": [
+      "ts",
+      "js",
+      "json",
+      "node"
+    ],
+    "setupFiles": [
+      "<rootDir>/test/setup.js"
+    ],
+    "transformIgnorePatterns": [
+      "node_modules/(?!(mongodb|mongoose)/)"
+    ]
   }
 }
