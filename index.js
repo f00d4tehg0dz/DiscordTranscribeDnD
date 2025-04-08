@@ -10,7 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'url';
 import { convertToWav } from './utility/convertAudio.js';
-import { registerGuild, getGuildConfig, updateSummaryInterval, getAllActiveGuilds, deactivateGuild } from './utility/database.js';
+import { registerGuild, getGuildConfig, updateSummaryInterval, getAllActiveGuilds, deactivateGuild, connectDB } from './utility/database.js';
+import { generateSummary, generateCliffNotes, splitSummaryForDiscord } from './utility/summary.js';
+import Summary from './models/Summary.js';
+import Campaign from './models/Campaign.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +52,8 @@ const transcriptions = {};
 
 // Audio buffer management - store audio chunks by user
 const audioBuffers = new Map();
+const MAX_BUFFER_SIZE = 50 * 1024 * 1024; // 50MB per user
+const MAX_BUFFER_DURATION = 5 * 60 * 1000; // 5 minutes
 
 client.once(Events.ClientReady, async (c) => {
 	console.log(`Ready! Logged in as ${c.user.tag}`);
@@ -278,13 +283,21 @@ async function processAudioBuffer(bufferKey, userName, guildId) {
 	// Set processing flag
 	buffer.isProcessing = true;
 	
-	// Check if we have any audio to process
-	if (buffer.chunks.length === 0) {
-		buffer.isProcessing = false;
-		return;
-	}
-	
 	try {
+		// Check if we have any audio to process
+		if (buffer.chunks.length === 0) {
+			buffer.isProcessing = false;
+			return;
+		}
+		
+		// Calculate total buffer size
+		const totalSize = buffer.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+		
+		// If buffer is too large or too old, process it immediately
+		if (totalSize > MAX_BUFFER_SIZE || Date.now() - buffer.lastActivity > MAX_BUFFER_DURATION) {
+			console.log(`Processing large/old buffer for ${userName} (${totalSize} bytes)`);
+		}
+		
 		// Combine all audio chunks
 		const combinedBuffer = Buffer.concat(buffer.chunks);
 		
@@ -319,11 +332,10 @@ async function processAudioBuffer(bufferKey, userName, guildId) {
 			console.log(`Failed to transcribe audio from ${userName} or audio too short`);
 		}
 		
-		// Clean up
+		// Clean up files
 		try {
-			// Uncomment to enable auto cleanup
-			// fs.unlinkSync(filePath);
-			// fs.unlinkSync(wavFilePath);
+			fs.unlinkSync(filePath);
+			fs.unlinkSync(wavFilePath);
 		} catch (err) {
 			console.error(`Error cleaning up files: ${err.message}`);
 		}
@@ -361,170 +373,6 @@ function storeTranscription(guildId, userId, text) {
 		text: text,
 		timestamp: new Date()
 	});
-}
-
-// Generate a comprehensive summary
-export function generateSummary(guildId, fromTime = null) {
-	const recordingState = activeRecordings.get(guildId);
-	if (!recordingState) return { text: '', metadata: {} };
-	
-	const transcriptions = recordingState.transcriptions;
-	const summaryLines = [];
-	let relevantTranscriptions = {};
-	
-	// Filter transcriptions by time if needed
-	if (fromTime) {
-		Object.entries(transcriptions).forEach(([userId, userTranscriptions]) => {
-			relevantTranscriptions[userId] = userTranscriptions.filter(t => t.timestamp > fromTime);
-		});
-	} else {
-		relevantTranscriptions = transcriptions;
-	}
-	
-	// Sort all transcriptions chronologically
-	const allTranscriptionsSorted = [];
-	Object.entries(relevantTranscriptions).forEach(([userId, userTranscriptions]) => {
-		userTranscriptions.forEach(t => {
-			allTranscriptionsSorted.push({
-				userId,
-				text: t.text,
-				timestamp: t.timestamp
-			});
-		});
-	});
-	
-	// Sort by timestamp
-	allTranscriptionsSorted.sort((a, b) => a.timestamp - b.timestamp);
-	
-	// Group by speaker with timestamps and intelligent paragraph breaks
-	let currentSpeaker = null;
-	let currentMessages = [];
-	let lastTimestamp = null;
-	
-	// Process all transcriptions in chronological order
-	allTranscriptionsSorted.forEach((t, i) => {
-		const userName = users[t.userId];
-		const formattedTime = formatTime(t.timestamp);
-		
-		// If new speaker or significant time gap (2 minutes)
-		if (currentSpeaker !== t.userId || 
-			(lastTimestamp && (t.timestamp - lastTimestamp) > 120000)) {
-			
-			// Output previous speaker's content if any
-			if (currentMessages.length > 0) {
-				// Add formatted messages with appropriate line breaks
-				const formattedContent = formatMessageContent(currentMessages);
-				summaryLines.push(`**${users[currentSpeaker]}** (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
-			}
-			
-			// Start new speaker group
-			currentSpeaker = t.userId;
-			currentMessages = [{text: t.text, timestamp: t.timestamp}];
-		} else {
-			// Continue with same speaker
-			currentMessages.push({text: t.text, timestamp: t.timestamp});
-		}
-		
-		lastTimestamp = t.timestamp;
-	});
-	
-	// Don't forget the last speaker
-	if (currentMessages.length > 0) {
-		const formattedContent = formatMessageContent(currentMessages);
-		summaryLines.push(`**${users[currentSpeaker]}** (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
-	}
-	
-	// Add session time information
-	const sessionDuration = recordingState.sessionStart ? timeSince(recordingState.sessionStart) : 'unknown duration';
-	
-	return {
-		text: summaryLines.join('\n\n'),
-		metadata: {
-			users: Object.values(users),
-			sessionDuration: sessionDuration,
-			timestamp: new Date()
-		}
-	};
-}
-
-// Format timestamp for display
-function formatTime(timestamp) {
-	const date = new Date(timestamp);
-	return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-}
-
-// Format message content with appropriate line breaks
-function formatMessageContent(messages) {
-	// Join messages with appropriate breaks
-	let formattedText = '';
-	
-	messages.forEach((message, i) => {
-		const text = message.text.trim();
-		
-		// Skip empty messages
-		if (!text) return;
-		
-		// Check if this should be a new paragraph
-		const isParagraphBreak = shouldBreakParagraph(text, i > 0 ? messages[i-1].text : '');
-		
-		if (i === 0) {
-			formattedText = text;
-		} else if (isParagraphBreak) {
-			formattedText += `\n\n${text}`;
-		} else {
-			formattedText += ` ${text}`;
-		}
-	});
-	
-	return formattedText;
-}
-
-// Determine if we should create a paragraph break between messages
-function shouldBreakParagraph(currentText, previousText) {
-	// If no previous text, no need for break
-	if (!previousText) return false;
-	
-	// If current text starts with paragraph indicators
-	if (/^(([A-Z][a-z]+ )?[A-Z][a-z]+ says:|"[A-Z]|I |We |The |Then |After |Before |Meanwhile|Suddenly)/i.test(currentText)) {
-		return true;
-	}
-	
-	// If previous text ends with strong punctuation
-	if (/[.!?]\s*$/.test(previousText)) {
-		// If current text starts with capital letter, likely new thought
-		if (/^[A-Z]/.test(currentText)) {
-			return true;
-		}
-	}
-	
-	// If there's a scene transition or character action
-	if (/^\*|^\[.*\]$|^-/.test(currentText)) {
-		return true;
-	}
-	
-	return false;
-}
-
-// Helper function to format time elapsed
-function timeSince(date) {
-	const seconds = Math.floor((new Date() - date) / 1000);
-	
-	const intervals = {
-		hour: 3600,
-		minute: 60,
-		second: 1
-	};
-	
-	const parts = [];
-	for (const [name, secondsInUnit] of Object.entries(intervals)) {
-		const value = Math.floor(seconds / secondsInUnit);
-		if (value > 0) {
-			parts.push(`${value} ${name}${value !== 1 ? 's' : ''}`);
-			break;
-		}
-	}
-	
-	return parts.join(', ');
 }
 
 // Start the summary timer for a guild
@@ -577,7 +425,7 @@ async function startSummaryTimer(guildId) {
 		if (!recordingState.isRecording) return;
 		
 		const lastInterval = new Date(Date.now() - recordingState.summaryInterval);
-		const summary = generateSummary(guildId, lastInterval);
+		const summary = await generateSummary(guildId, lastInterval);
 		
 		if (summary.text.trim()) {
 			const intervalMinutes = recordingState.summaryInterval / 60000;
@@ -626,6 +474,12 @@ client.on(Events.InteractionCreate, async interaction => {
 		}
 		
 		try {
+			// Check if interaction is still valid
+			if (!interaction.isCommand()) return;
+			
+			// Defer the reply to prevent timeout
+			await interaction.deferReply({ ephemeral: true });
+			
 			// Register in database
 			await registerGuild(
 				interaction.guildId, 
@@ -641,12 +495,8 @@ client.on(Events.InteractionCreate, async interaction => {
 			
 			if (success) {
 				const disclaimer = `
-# DnD Transcription Bot Registered
+# DnD Transcription Bot Setup Complete
 
-This bot will listen to voice conversations in <#${voiceChannel.id}> and create transcriptions and summaries ${textChannel ? `in <#${textChannel.id}>` : ''}.
-
-**Important Privacy Notice:**
-- Voice conversations will be recorded and sent to OpenAI's Whisper API for transcription
 - Transcriptions are stored locally and in memory for summary generation
 - Use \`/startsession\` to start a new DnD session
 - Use \`/summary\` to get a full summary of the session
@@ -654,19 +504,33 @@ This bot will listen to voice conversations in <#${voiceChannel.id}> and create 
 - Use \`/endsession\` to end the current session
 `;
 				
-				await interaction.reply(disclaimer);
+				await interaction.editReply(disclaimer);
 			} else {
-				await interaction.reply({ 
-					content: 'Failed to connect to the voice channel. Please check permissions and try again.', 
-					ephemeral: true 
+				await interaction.editReply({ 
+					content: 'Failed to connect to the voice channel. Please check permissions and try again.'
 				});
 			}
 		} catch (error) {
 			console.error('Error during registration:', error);
-			await interaction.reply({ 
-				content: 'An error occurred during registration. Please try again later.', 
-				ephemeral: true 
-			});
+			try {
+				// Try to edit the deferred reply
+				await interaction.editReply({ 
+					content: 'An error occurred during registration. Please try again later.'
+				});
+			} catch (editError) {
+				// If edit fails, try to send a new reply
+				if (interaction.replied || interaction.deferred) {
+					await interaction.followUp({ 
+						content: 'An error occurred during registration. Please try again later.',
+						ephemeral: true 
+					});
+				} else {
+					await interaction.reply({ 
+						content: 'An error occurred during registration. Please try again later.',
+						ephemeral: true 
+					});
+				}
+			}
 		}
 	}
 	else if (commandName === 'help') {
@@ -702,7 +566,7 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			});
 		}
 		
-		const summary = generateSummary(guildId);
+		const summary = await generateSummary(guildId);
 		if (summary.text.trim()) {
 			// Split the summary into Discord-friendly chunks
 			const chunks = splitSummaryForDiscord(
@@ -809,11 +673,54 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 					ephemeral: true 
 				});
 			}
+
+			// Defer the reply immediately to prevent timeout
+			await interaction.deferReply({ ephemeral: true });
+
+			// Get the text channel for posting summaries
+			const guildConfig = await getGuildConfig(interaction.guildId);
+			const textChannel = guildConfig?.textChannelId ? 
+				client.channels.cache.get(guildConfig.textChannelId) : 
+				interaction.channel;
+
+			// Generate final summary before closing
+			const recordingState = activeRecordings.get(interaction.guildId);
+			let summaryText = 'Session has been ended. Voice recording and transcription have stopped.';
+			
+			if (recordingState) {
+				try {
+					const summary = await generateSummary(activeRecordings, users, interaction.guildId);
+					
+					if (summary.text.trim()) {
+						// Split the summary into Discord-friendly chunks
+						const chunks = splitSummaryForDiscord(
+							summary.text,
+							summary.metadata.campaignName,
+							summary.metadata.sessionDuration
+						);
+						
+						// Send each chunk as a separate message to the text channel
+						for (const chunk of chunks) {
+							await textChannel.send(chunk);
+						}
+						
+						// Send cliff notes if available
+						if (summary.cliffNotes) {
+							await textChannel.send('**Cliff Notes:**\n' + summary.cliffNotes);
+						}
+					}
+				} catch (summaryError) {
+					console.error('Error generating final summary:', summaryError);
+					await textChannel.send('An error occurred while generating the final summary. The session has been ended, but the summary may be incomplete.');
+				}
+			}
 			
 			// Close voice connection if active
 			const connection = activeConnections.get(interaction.guildId);
-			connection.destroy();
-			activeConnections.delete(interaction.guildId);
+			if (connection) {
+				connection.destroy();
+				activeConnections.delete(interaction.guildId);
+			}
 			
 			// Clear recording state
 			if (activeRecordings.has(interaction.guildId)) {
@@ -824,16 +731,22 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 				activeRecordings.delete(interaction.guildId);
 			}
 			
-			// No need to deactivate in database, just end the session
-			// await deactivateGuild(interaction.guildId);
-			
-			await interaction.reply('Session has been ended. Voice recording and transcription have stopped.');
+			// Edit the deferred reply
+			await interaction.editReply(summaryText);
 		} catch (error) {
 			console.error('Error during session end:', error);
-			await interaction.reply({ 
-				content: 'An error occurred during session end. Please try again later.', 
-				ephemeral: true 
-			});
+			try {
+				await interaction.editReply({ 
+					content: 'An error occurred during session end. Please check the text channel for the summary.', 
+					ephemeral: true 
+				});
+			} catch (editError) {
+				// If we can't edit the reply, try to send a follow-up
+				await interaction.followUp({ 
+					content: 'An error occurred during session end. Please check the text channel for the summary.', 
+					ephemeral: true 
+				});
+			}
 		}
 	}
 	else if (commandName === 'unregister') {

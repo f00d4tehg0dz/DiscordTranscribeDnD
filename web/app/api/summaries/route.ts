@@ -80,13 +80,15 @@ export async function GET(request: Request) {
           encryptedData: summary.encryptedSummary.encryptedData.substring(0, 100) + '...'
         });
         const decryptedText = decryptSummary(summary.encryptedSummary);
+        const decryptedCliffNotes = summary.encryptedCliffNotes ? decryptSummary(summary.encryptedCliffNotes) : null;
         if (!decryptedText) {
           console.error('Failed to decrypt summary:', summary._id);
           return null;
         }
         return {
           ...summary.toObject(),
-          summary: decryptedText
+          summary: decryptedText,
+          cliffNotes: decryptedCliffNotes
         };
       } catch (error) {
         console.error('Error decrypting summary:', error);

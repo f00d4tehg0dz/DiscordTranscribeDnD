@@ -23,6 +23,11 @@ export interface Summary {
     encryptedData: string;
     authTag: string;
   };
+  encryptedCliffNotes: {
+    iv: string;
+    encryptedData: string;
+    authTag: string;
+  };
   decryptedText?: string;
   participants: Participant[];
 }

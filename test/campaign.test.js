@@ -4,12 +4,49 @@ import mongoose from 'mongoose';
 import Campaign from '../models/Campaign.js';
 import fs from 'fs';
 import path from 'path';
+import Summary from '../models/Summary.js';
 
 // Import generateSummary dynamically when needed
 async function getGenerateSummary() {
     const { generateSummary } = await import('../utility/summary.js');
     return generateSummary;
 }
+
+// Mock the fetch function
+global.fetch = jest.fn((url) => {
+  if (url === 'https://api.openai.com/v1/chat/completions') {
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({
+        choices: [{
+          message: {
+            content: `Key Events:
+• Party arrived at the gates of Barovia
+• Met Strahd von Zarovich
+• Explored the village
+
+Major Decisions:
+• Decided to investigate the village
+• Agreed to help the villagers
+
+Important Discoveries:
+• Castle Ravenloft is Strahd's domain
+• Village is under Strahd's control
+
+Notable Combat:
+• Brief encounter with Strahd
+• No major combat occurred
+
+Next Session Hooks:
+• Investigate Castle Ravenloft
+• Learn more about Strahd's history`
+          }
+        }]
+      })
+    });
+  }
+  return Promise.reject(new Error('Unexpected fetch call'));
+});
 
 describe('Campaign Tests', () => {
     const TEST_GUILD_ID = '519344197074026526';
@@ -80,7 +117,10 @@ describe('Campaign Tests', () => {
         mockActiveRecordings.set(TEST_GUILD_ID, recordingState);
 
         // Clear database before each test
-        await Campaign.deleteMany({});
+        await Promise.all([
+            Campaign.deleteMany({}),
+            Summary.deleteMany({})
+        ]);
     });
 
     test('Campaign name is included in summary', async () => {
@@ -166,4 +206,44 @@ describe('Campaign Tests', () => {
         expect(campaigns.length).toBeGreaterThan(0);
         expect(summaries.length).toBeGreaterThan(0);
     });
+
+    test('Summary includes cliff notes', async () => {
+        const generateSummary = await getGenerateSummary();
+        const { text, cliffNotes } = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        
+        // Verify cliff notes are generated
+        expect(cliffNotes).toBeTruthy();
+        expect(cliffNotes.length).toBeGreaterThan(0);
+        
+        // Verify cliff notes contain key information
+        expect(cliffNotes).toContain('Barovia');
+        expect(cliffNotes).toContain('Strahd');
+        expect(cliffNotes).toContain('village');
+        
+        // Verify cliff notes are more concise than full summary
+        expect(cliffNotes.length).toBeLessThan(text.length);
+    }, 10000); // Increase timeout to 10 seconds
+
+    test('Cliff notes are stored in database', async () => {
+        const generateSummary = await getGenerateSummary();
+        const { cliffNotes } = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        
+        const storedSummary = await Summary.findOne({ guildId: TEST_GUILD_ID });
+        if (!storedSummary) {
+            throw new Error('No summary found in database');
+        }
+        
+        console.log('Stored summary:', JSON.stringify(storedSummary, null, 2));
+        
+        expect(storedSummary.encryptedCliffNotes).toBeTruthy();
+        expect(storedSummary.encryptedCliffNotes.iv).toBeTruthy();
+        expect(storedSummary.encryptedCliffNotes.encryptedData).toBeTruthy();
+        expect(storedSummary.encryptedCliffNotes.authTag).toBeTruthy();
+        
+        // Verify cliff notes can be decrypted
+        const decryptedCliffNotes = storedSummary.decryptCliffNotes();
+        expect(decryptedCliffNotes).toBeTruthy();
+        expect(decryptedCliffNotes.length).toBeGreaterThan(0);
+        expect(decryptedCliffNotes).toEqual(cliffNotes);
+    }, 10000); // Increase timeout to 10 seconds
 }); 

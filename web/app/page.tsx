@@ -25,6 +25,7 @@ interface Summary {
     isDM: boolean;
   }>;
   summary: string;
+  cliffNotes: string;
 }
 
 export default function Home() {
@@ -185,6 +186,20 @@ export default function Home() {
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              {/* Cliff Notes Section */}
+              <div className="mb-6 bg-[#2a2a2a] p-4 rounded-lg border border-white/10">
+                <h3 className="font-serif text-white text-lg mb-3">Cliff Notes</h3>
+                <div 
+                  className="text-white/90 font-serif whitespace-pre-wrap"
+                  dangerouslySetInnerHTML={{ 
+                    __html: formatTextWithUsernameColors(
+                      summary.cliffNotes,
+                      summary.participants
+                    )
+                  }}
+                />
               </div>
 
               <div className="prose max-w-none">

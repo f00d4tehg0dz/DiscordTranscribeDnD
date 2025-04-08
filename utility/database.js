@@ -17,7 +17,29 @@ export async function connectDB() {
     }
 
     try {
-        const connection = await mongoose.connect(MONGODB_URI);
+        const connection = await mongoose.connect(MONGODB_URI, {
+            serverSelectionTimeoutMS: 30000, // 30 seconds
+            socketTimeoutMS: 45000, // 45 seconds
+            connectTimeoutMS: 30000, // 30 seconds
+            maxPoolSize: 10,
+            minPoolSize: 1,
+            bufferCommands: false // Disable command buffering
+        });
+        
+        // Set up error handling
+        connection.connection.on('error', (err) => {
+            console.error('MongoDB connection error:', err);
+        });
+        
+        connection.connection.on('disconnected', () => {
+            console.log('MongoDB disconnected');
+            cachedConnection = null;
+        });
+        
+        connection.connection.on('reconnected', () => {
+            console.log('MongoDB reconnected');
+        });
+        
         cachedConnection = connection.connection;
         return cachedConnection;
     } catch (err) {
@@ -119,6 +141,8 @@ export async function updateSummaryInterval(guildId, intervalMinutes) {
  */
 export async function getAllActiveGuilds() {
     try {
+        // Ensure database connection is established
+        await connectDB();
         return await Guild.find({ isActive: true });
     } catch (error) {
         console.error('Error getting active guilds:', error);
