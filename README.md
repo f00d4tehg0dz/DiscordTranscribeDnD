@@ -1,4 +1,4 @@
-# Discord DnD Transcription Bot
+# Discord DnD Scribe Bot
 
 A Discord bot for transcribing DnD sessions using OpenAI Whisper API and generating summaries.
 

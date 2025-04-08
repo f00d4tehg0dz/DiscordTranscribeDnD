@@ -51,7 +51,7 @@ Next Session Hooks:
 describe('Campaign Tests', () => {
     const TEST_GUILD_ID = '519344197074026526';
     const TEST_CAMPAIGN_NAME = 'Curse of Strahd';
-    const TEST_DM_ID = 'Ozzy';
+    const TEST_DM_ID = '1337';
     
     let mockActiveRecordings;
     let mockUsers;
@@ -80,32 +80,32 @@ describe('Campaign Tests', () => {
         const recordingState = {
             transcriptions: {
                 [TEST_DM_ID]: [
-                    { text: "The party stands at the gates of Barovia, the mist swirling ominously around them. The air is thick with an unnatural chill.", timestamp: new Date(Date.now() - 60 * 60000) },
+                    { text: "The party stands at the gates of Barovia, the mist swirling ominously around them. The air is thick with an unnatural chill. 😨", timestamp: new Date(Date.now() - 60 * 60000) },
                     { text: "As you step through the gates, the mist parts briefly to reveal a desolate landscape. The road ahead is lined with dead trees, their branches like skeletal fingers reaching for the sky.", timestamp: new Date(Date.now() - 55 * 60000) },
-                    { text: "In the distance, you see a small village. The buildings are in disrepair, and the streets are eerily quiet.", timestamp: new Date(Date.now() - 50 * 60000) },
+                    { text: "In the distance, you see a small village. The buildings are in disrepair, and the streets are eerily quiet. 👻", timestamp: new Date(Date.now() - 50 * 60000) },
                     { text: "As you approach the village square, you notice a group of villagers gathered around a gallows. A man in a black cloak stands before them, speaking in a language you don't understand.", timestamp: new Date(Date.now() - 45 * 60000) },
-                    { text: "The man turns to face you, his eyes glowing red. 'Welcome to Barovia, travelers. I am Strahd von Zarovich.'", timestamp: new Date(Date.now() - 40 * 60000) },
+                    { text: "The man turns to face you, his eyes glowing red. 'Welcome to Barovia, travelers. I am Strahd von Zarovich.' 😈", timestamp: new Date(Date.now() - 40 * 60000) },
                     { text: "The villagers scatter as Strahd raises his hand. Dark energy crackles around his fingers.", timestamp: new Date(Date.now() - 35 * 60000) },
-                    { text: "Roll for initiative!", timestamp: new Date(Date.now() - 30 * 60000) },
-                    { text: "Strahd's form begins to dissolve into mist. 'We will meet again, adventurers. Until then, enjoy your stay in my domain.'", timestamp: new Date(Date.now() - 25 * 60000) },
+                    { text: "Roll for initiative! ⚔️", timestamp: new Date(Date.now() - 30 * 60000) },
+                    { text: "Strahd's form begins to dissolve into mist. 'We will meet again, adventurers. Until then, enjoy your stay in my domain.' 👋", timestamp: new Date(Date.now() - 25 * 60000) },
                     { text: "The village elder approaches you. 'You must be careful. Strahd has been watching this village for centuries.'", timestamp: new Date(Date.now() - 20 * 60000) },
-                    { text: "The sun begins to set, casting long shadows across the village. The elder points to a large mansion on the hill. 'That is Castle Ravenloft. It is said that Strahd's power is strongest there.'", timestamp: new Date(Date.now() - 15 * 60000) },
-                    { text: "As night falls, you hear the howling of wolves in the distance. The elder offers you shelter in his home for the night.", timestamp: new Date(Date.now() - 10 * 60000) }
+                    { text: "The sun begins to set, casting long shadows across the village. The elder points to a large mansion on the hill. 'That is Castle Ravenloft. It is said that Strahd's power is strongest there.' 🏰", timestamp: new Date(Date.now() - 15 * 60000) },
+                    { text: "As night falls, you hear the howling of wolves in the distance. The elder offers you shelter in his home for the night. 🌙", timestamp: new Date(Date.now() - 10 * 60000) }
                 ],
                 'user2': [
-                    { text: "I draw my sword and step forward. 'We mean you no harm, but we will defend ourselves if necessary.'", timestamp: new Date(Date.now() - 38 * 60000) },
-                    { text: "I cast Shield of Faith on myself, preparing for combat.", timestamp: new Date(Date.now() - 32 * 60000) },
+                    { text: "I draw my sword and step forward. 'We mean you no harm, but we will defend ourselves if necessary.' ⚔️", timestamp: new Date(Date.now() - 38 * 60000) },
+                    { text: "I cast Shield of Faith on myself, preparing for combat. ✨", timestamp: new Date(Date.now() - 32 * 60000) },
                     { text: "After the encounter, I approach the elder. 'Tell us more about this Strahd character. What do we need to know?'", timestamp: new Date(Date.now() - 18 * 60000) }
                 ],
                 'user3': [
-                    { text: "I ready my bow and scan the area for any hidden threats.", timestamp: new Date(Date.now() - 42 * 60000) },
+                    { text: "I ready my bow and scan the area for any hidden threats. 🏹", timestamp: new Date(Date.now() - 42 * 60000) },
                     { text: "I cast Hunter's Mark on Strahd and take a shot at him.", timestamp: new Date(Date.now() - 33 * 60000) },
-                    { text: "I ask the elder, 'Are there any safe places in this village? Somewhere we can rest and gather information?'", timestamp: new Date(Date.now() - 12 * 60000) }
+                    { text: "I ask the elder, 'Are there any safe places in this village? Somewhere we can rest and gather information?' 🏠", timestamp: new Date(Date.now() - 12 * 60000) }
                 ],
                 'user4': [
-                    { text: "I cast Detect Magic to see if there are any magical auras in the area.", timestamp: new Date(Date.now() - 48 * 60000) },
+                    { text: "I cast Detect Magic to see if there are any magical auras in the area. 🔮", timestamp: new Date(Date.now() - 48 * 60000) },
                     { text: "I prepare to cast Magic Missile at Strahd if he makes any hostile moves.", timestamp: new Date(Date.now() - 36 * 60000) },
-                    { text: "I examine the village's magical wards and protections. 'These wards are ancient, but they're weakening.'", timestamp: new Date(Date.now() - 8 * 60000) }
+                    { text: "I examine the village's magical wards and protections. 'These wards are ancient, but they're weakening.' 🛡️", timestamp: new Date(Date.now() - 8 * 60000) }
                 ]
             },
             sessionStart: new Date(Date.now() - 60 * 60000),
@@ -118,8 +118,8 @@ describe('Campaign Tests', () => {
 
         // Clear database before each test
         await Promise.all([
-            Campaign.deleteMany({}),
-            Summary.deleteMany({})
+            // Campaign.deleteMany({}),
+            // Summary.deleteMany({})
         ]);
     });
 

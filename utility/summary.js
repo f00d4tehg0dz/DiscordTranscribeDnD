@@ -154,6 +154,9 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
         let lastTimestamp = null;
         let messageCount = 0;
 
+        // Add campaign name as the first line
+        summaryLines.push(`# ${campaignName}\n`);
+
         for (const t of allTranscriptionsSorted) {
             const userName = users[t.userId] || 'Unknown';
             const formattedTime = formatTime(t.timestamp);
@@ -310,7 +313,25 @@ export async function generateCliffNotes(summaryText) {
                 messages: [
                     {
                         role: 'system',
-                        content: 'You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries.'
+                        content: `You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries.
+                        
+                        Add appropriate emojis for different types of actions:
+                        - ⚔️ for melee attacks and combat
+                        - 🎯 for ranged attacks
+                        - 💥 for critical hits and explosions
+                        - 🛡️ for defensive actions and saving throws
+                        - 🧙‍♂️ for spellcasting and magic
+                        - 🎲 for skill checks and ability rolls
+                        - 💰 for treasure and loot
+                        - 🏰 for locations and exploration
+                        - 🤝 for social interactions and diplomacy
+                        - ❓ for mysteries and discoveries
+                        - 💀 for death and danger
+                        - 🎭 for roleplaying moments
+                        - 🎪 for dramatic events
+                        - 🏆 for achievements and level-ups
+                        
+                        Format the cliff notes with clear sections and use emojis to make the summary more engaging and visually appealing.`
                     },
                     {
                         role: 'user',
