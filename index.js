@@ -495,7 +495,7 @@ client.on(Events.InteractionCreate, async interaction => {
 			
 			if (success) {
 				const disclaimer = `
-# DnD Transcription Bot Setup Complete
+# DnD Scribe Setup Complete
 
 - Transcriptions are stored locally and in memory for summary generation
 - Use \`/startsession\` to start a new DnD session
@@ -535,7 +535,7 @@ client.on(Events.InteractionCreate, async interaction => {
 	}
 	else if (commandName === 'help') {
 		const helpMessage = `
-# DnD Transcription Bot Help
+# DnD Scribe Help
 
 This bot transcribes voice conversations and generates summaries for DnD sessions.
 
@@ -809,7 +809,7 @@ client.on(Events.GuildCreate, async guild => {
 		
 		if (channel) {
 			const welcomeMessage = `
-# DnD Transcription Bot
+# DnD Scribe Bot
 
 Thank you for adding me to your server! I can transcribe your DnD sessions and create summaries.
 
