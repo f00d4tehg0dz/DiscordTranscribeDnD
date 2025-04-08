@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useSession, signIn } from 'next-auth/react';
 import { format } from 'date-fns';
 import { useInView } from 'react-intersection-observer';
+import { formatTextWithUsernameColors } from '@/lib/colors';
 
 interface Campaign {
   _id: string;
@@ -14,7 +15,7 @@ interface Campaign {
 interface Summary {
   _id: string;
   guildId: string;
-  campaignId: Campaign;
+  campaignId?: Campaign;
   sessionNumber: number;
   sessionStart: string;
   sessionEnd: string;
@@ -82,107 +83,139 @@ export default function Home() {
   };
 
   if (status === 'loading') {
-    return <div>Loading...</div>;
+    return (
+      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">
+        <div className="text-white font-serif text-xl animate-pulse">Loading your adventure...</div>
+      </div>
+    );
   }
 
   if (!session) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <button
-          onClick={() => signIn('discord')}
-          className="rounded bg-[#5865F2] px-4 py-2 text-white hover:bg-[#4752C4]"
-        >
-          Sign in with Discord
-        </button>
+      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">
+        <div className="text-center p-8 bg-[#1a1a1a] rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm">
+          <h1 className="text-3xl font-serif text-white mb-6">Dungeons & Dragons Session Summaries</h1>
+          <button
+            onClick={() => signIn('discord')}
+            className="bg-[#8b5cf6] hover:bg-[#7c3aed] text-white px-6 py-3 rounded-lg font-serif text-lg transition-all duration-200 hover:scale-105"
+          >
+            Begin Your Adventure
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <main className="container mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="mb-4 text-2xl font-bold">DnD Session Summaries</h1>
-        
-        <div className="mb-4">
-          <label className="mr-2">Select Server:</label>
-          <select
-            value={selectedGuild}
-            onChange={(e) => {
-              setSelectedGuild(e.target.value);
-              setSelectedCampaign('');
-              setPage(1);
-              setSummaries([]);
-            }}
-            className="rounded border p-2"
-          >
-            <option value="">Select a server</option>
-            {session.guilds?.map((guild) => (
-              <option key={guild.id} value={guild.id}>
-                {guild.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {selectedGuild && (
+    <main className="min-h-screen bg-[#0a0a0a] py-8 px-4">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-8 bg-[#1a1a1a] p-6 rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm">
+          <h1 className="text-3xl font-serif text-white mb-6">Dungeons & Dragons Session Summaries</h1>
+          
           <div className="mb-4">
-            <label className="mr-2">Select Campaign:</label>
+            <label className="block text-white font-serif mb-2">Select Your Realm:</label>
             <select
-              value={selectedCampaign}
+              value={selectedGuild}
               onChange={(e) => {
-                setSelectedCampaign(e.target.value);
+                setSelectedGuild(e.target.value);
+                setSelectedCampaign('');
                 setPage(1);
                 setSummaries([]);
               }}
-              className="rounded border p-2"
+              className="w-full p-2 rounded-lg border border-white/20 bg-[#2a2a2a] font-serif text-white focus:ring-2 focus:ring-[#8b5cf6]/50 focus:border-transparent transition-all duration-200 hover:border-[#8b5cf6]/30"
             >
-              <option value="">All Campaigns</option>
-              {campaigns.map((campaign) => (
-                <option key={campaign._id} value={campaign._id}>
-                  {campaign.name}
+              <option value="">Choose a realm...</option>
+              {session.guilds?.map((guild) => (
+                <option key={guild.id} value={guild.id}>
+                  {guild.name}
                 </option>
               ))}
             </select>
           </div>
-        )}
-      </div>
 
-      <div className="space-y-6">
-        {summaries.map((summary) => (
-          <div key={summary._id} className="rounded-lg border p-6">
+          {selectedGuild && (
             <div className="mb-4">
-              <h2 className="text-xl font-semibold">
-                {summary.campaignId.name} - Session {summary.sessionNumber}
-              </h2>
-              <p className="text-gray-600">
-                {format(new Date(summary.sessionStart), 'PPP')}
-              </p>
-            </div>
-
-            <div className="mb-4">
-              <h3 className="font-semibold">Participants:</h3>
-              <ul className="list-inside list-disc">
-                {summary.participants.map((participant) => (
-                  <li key={participant.userId}>
-                    {participant.username}
-                    {participant.isDM && ' (DM)'}
-                  </li>
+              <label className="block text-white font-serif mb-2">Select Your Campaign:</label>
+              <select
+                value={selectedCampaign}
+                onChange={(e) => {
+                  setSelectedCampaign(e.target.value);
+                  setPage(1);
+                  setSummaries([]);
+                }}
+                className="w-full p-2 rounded-lg border border-white/20 bg-[#2a2a2a] font-serif text-white focus:ring-2 focus:ring-[#8b5cf6]/50 focus:border-transparent transition-all duration-200 hover:border-[#8b5cf6]/30"
+              >
+                <option value="">All Campaigns</option>
+                {campaigns.map((campaign) => (
+                  <option key={campaign._id} value={campaign._id}>
+                    {campaign.name}
+                  </option>
                 ))}
-              </ul>
+              </select>
             </div>
+          )}
+        </div>
 
-            <div className="prose max-w-none">
-              <h3 className="font-semibold">Summary:</h3>
-              <p className="whitespace-pre-wrap">{summary.summary}</p>
+        <div className="space-y-6">
+          {summaries.map((summary) => (
+            <div key={summary._id} className="bg-[#1a1a1a] p-6 rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm hover:border-[#8b5cf6]/30 transition-all duration-200">
+              <div className="mb-4">
+                <h2 className="text-2xl font-serif text-white">
+                  {summary.campaignId ? `${summary.campaignId.name} - ` : ''}Session {summary.sessionNumber}
+                </h2>
+                <p className="text-white/80 font-serif">
+                  {format(new Date(summary.sessionStart), 'PPP')}
+                </p>
+              </div>
+
+              <div className="mb-4">
+                <h3 className="font-serif text-white text-lg mb-2">Adventurers Present:</h3>
+                <ul className="flex flex-wrap gap-2">
+                  {summary.participants.map((participant) => (
+                    <li 
+                      key={participant.userId}
+                      className={`px-3 py-1 rounded-full text-sm font-serif transition-all duration-200 ${
+                        participant.isDM 
+                          ? 'bg-[#8b5cf6]/10 text-white border border-[#8b5cf6]/30 hover:bg-[#8b5cf6]/20' 
+                          : 'bg-[#2a2a2a] text-white/80 border border-white/20 hover:bg-[#2a2a2a]/80'
+                      }`}
+                    >
+                      {participant.username}
+                      {participant.isDM && ' (Dungeon Master)'}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="prose max-w-none">
+                <h3 className="font-serif text-white text-lg mb-2">Session Summary:</h3>
+                <div className="bg-[#2a2a2a] p-4 rounded-lg border border-white/10">
+                  <div 
+                    className="text-white/90 font-serif whitespace-pre-wrap"
+                    dangerouslySetInnerHTML={{ 
+                      __html: formatTextWithUsernameColors(
+                        summary.summary,
+                        summary.participants
+                      )
+                    }}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
 
-        {loading && <div className="text-center">Loading more...</div>}
-        {!loading && hasMore && <div ref={ref} className="h-10" />}
-        {!hasMore && summaries.length > 0 && (
-          <div className="text-center text-gray-500">No more summaries to load</div>
-        )}
+          {loading && (
+            <div className="text-center py-8">
+              <div className="text-white font-serif animate-pulse">Loading more adventures...</div>
+            </div>
+          )}
+          {!loading && hasMore && <div ref={ref} className="h-10" />}
+          {!hasMore && summaries.length > 0 && (
+            <div className="text-center text-white/80 font-serif py-8">
+              No more adventures to recount
+            </div>
+          )}
+        </div>
       </div>
     </main>
   );

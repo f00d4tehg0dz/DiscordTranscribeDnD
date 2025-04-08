@@ -13,3 +13,4 @@ audio/temp/*/*/*/*
 audio/temp/*/*/*/*/*
 audio/temp/*/*/*/*/*/*
 package-lock.json
+/dist

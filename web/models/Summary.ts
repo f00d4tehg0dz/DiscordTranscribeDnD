@@ -1,36 +1,9 @@
 import mongoose from 'mongoose';
-import crypto from 'crypto';
-
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex');
-
-const encrypt = (text: string) => {
-  const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(ENCRYPTION_KEY, 'hex'), iv);
-  let encrypted = cipher.update(text, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  const authTag = cipher.getAuthTag();
-  return {
-    iv: iv.toString('hex'),
-    encryptedData: encrypted,
-    authTag: authTag.toString('hex')
-  };
-};
-
-const decrypt = (encrypted: { iv: string; encryptedData: string; authTag: string }) => {
-  const decipher = crypto.createDecipheriv(
-    'aes-256-gcm',
-    Buffer.from(ENCRYPTION_KEY, 'hex'),
-    Buffer.from(encrypted.iv, 'hex')
-  );
-  decipher.setAuthTag(Buffer.from(encrypted.authTag, 'hex'));
-  let decrypted = decipher.update(encrypted.encryptedData, 'hex', 'utf8');
-  decrypted += decipher.final('utf8');
-  return decrypted;
-};
+import { decryptSummary } from '@/lib/encryption';
 
 interface ISummary {
   guildId: string;
-  campaignId: mongoose.Types.ObjectId;
+  campaignId?: mongoose.Types.ObjectId;
   sessionNumber: number;
   sessionStart: Date;
   sessionEnd: Date;
@@ -52,7 +25,7 @@ interface ISummaryMethods {
   decryptSummary(): string | null;
 }
 
-type SummaryModel = mongoose.Model<ISummary, {}, ISummaryMethods>;
+type SummaryModel = mongoose.Model<ISummary, object, ISummaryMethods>;
 
 const SummarySchema = new mongoose.Schema<ISummary, SummaryModel, ISummaryMethods>({
   guildId: {
@@ -63,7 +36,6 @@ const SummarySchema = new mongoose.Schema<ISummary, SummaryModel, ISummaryMethod
   campaignId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Campaign',
-    required: true,
     index: true,
   },
   sessionNumber: {
@@ -95,13 +67,9 @@ const SummarySchema = new mongoose.Schema<ISummary, SummaryModel, ISummaryMethod
 });
 
 // Add methods for encryption/decryption
-SummarySchema.methods.encryptSummary = function(text: string) {
-  this.encryptedSummary = encrypt(text);
-};
-
 SummarySchema.methods.decryptSummary = function() {
   if (!this.encryptedSummary) return null;
-  return decrypt(this.encryptedSummary);
+  return decryptSummary(this.encryptedSummary);
 };
 
 // Add virtual for decrypted summary

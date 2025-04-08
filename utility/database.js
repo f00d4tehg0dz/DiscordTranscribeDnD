@@ -4,15 +4,22 @@ import 'dotenv/config';
 // Define the MongoDB connection string from environment variable
 const MONGODB_URI = process.env.MONGODB_URI;
 
+// Cache the connection to prevent multiple connections
+let cachedConnection = null;
+
 /**
- * Connect to MongoDSSB
+ * Connect to MongoDB
  * @returns {Promise<mongoose.Connection>} - The MongoDB connection
  */
 export async function connectDB() {
+    if (cachedConnection) {
+        return cachedConnection;
+    }
+
     try {
-        await mongoose.connect(MONGODB_URI);
-        console.log('Connected to MongoDB');
-        return mongoose.connection;
+        const connection = await mongoose.connect(MONGODB_URI);
+        cachedConnection = connection.connection;
+        return cachedConnection;
     } catch (err) {
         console.error('MongoDB connection error:', err);
         throw err;

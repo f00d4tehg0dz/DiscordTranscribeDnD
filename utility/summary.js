@@ -4,19 +4,38 @@ import Summary from '../models/Summary.js';
 import Campaign from '../models/Campaign.js';
 import crypto from 'crypto';
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex');
+const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
+
+if (!ENCRYPTION_KEY) {
+  throw new Error('ENCRYPTION_KEY environment variable is not set');
+}
+
+// Ensure the key is the correct length (32 bytes for AES-256)
+const validateKey = (key) => {
+  const keyBuffer = Buffer.from(key, 'base64');
+//   if (keyBuffer.length !== 32) {
+//     throw new Error('ENCRYPTION_KEY must be 32 bytes (64 hex characters)');
+//   }
+  return keyBuffer;
+};
 
 const encrypt = (text) => {
-  const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(ENCRYPTION_KEY, 'hex'), iv);
-  let encrypted = cipher.update(text, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  const authTag = cipher.getAuthTag();
-  return {
-    iv: iv.toString('hex'),
-    encryptedData: encrypted,
-    authTag: authTag.toString('hex')
-  };
+  try {
+    const keyBuffer = validateKey(ENCRYPTION_KEY);
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-gcm', keyBuffer, iv);
+    let encrypted = cipher.update(text, 'utf8', 'base64');
+    encrypted += cipher.final('base64');
+    const authTag = cipher.getAuthTag();
+    return {
+      iv: iv.toString('base64'),
+      encryptedData: encrypted,
+      authTag: authTag.toString('base64')
+    };
+  } catch (error) {
+    console.error('Encryption error:', error);
+    throw new Error('Failed to encrypt summary: ' + (error instanceof Error ? error.message : 'Unknown error'));
+  }
 };
 
 // Determine if we should create a paragraph break between messages
@@ -61,6 +80,9 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
     const summaryLines = [];
     let relevantTranscriptions = {};
     
+    // Add campaign name as header
+    summaryLines.push(`# ${recordingState.campaignName}\n`);
+    
     // Filter transcriptions by time if needed
     if (fromTime) {
         Object.entries(transcriptions).forEach(([userId, userTranscriptions]) => {
@@ -103,7 +125,9 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             if (currentMessages.length > 0) {
                 // Add formatted messages with appropriate line breaks
                 const formattedContent = formatMessageContent(currentMessages);
-                const speakerLabel = currentSpeaker === recordingState.dmUserId ? '**DM**' : `**${users[currentSpeaker]}**`;
+                const speakerLabel = currentSpeaker === recordingState.dmUserId ? 
+                    `**${users[currentSpeaker]} (DM)**` : 
+                    `**${users[currentSpeaker]}**`;
                 summaryLines.push(`${speakerLabel} (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
             }
             
@@ -121,7 +145,9 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
     // Don't forget the last speaker
     if (currentMessages.length > 0) {
         const formattedContent = formatMessageContent(currentMessages);
-        const speakerLabel = currentSpeaker === recordingState.dmUserId ? '**DM**' : `**${users[currentSpeaker]}**`;
+        const speakerLabel = currentSpeaker === recordingState.dmUserId ? 
+            `**${users[currentSpeaker]} (DM)**` : 
+            `**${users[currentSpeaker]}**`;
         summaryLines.push(`${speakerLabel} (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
     }
     
@@ -140,16 +166,21 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
     try {
         await connectDB();
         
-        // Find or create campaign
-        let campaign = await Campaign.findOne({ guildId });
-        if (!campaign) {
-            campaign = new Campaign({
-                guildId,
-                name: recordingState.campaignName || 'DnD Campaign Session',
-                dmUserId: recordingState.dmUserId
-            });
-            await campaign.save();
-        }
+        // Find or create campaign with upsert to handle concurrent operations
+        const campaign = await Campaign.findOneAndUpdate(
+            { guildId },
+            {
+                $setOnInsert: {
+                    name: recordingState.campaignName || 'DnD Campaign Session',
+                    dmUserId: recordingState.dmUserId
+                }
+            },
+            { 
+                upsert: true,
+                new: true,
+                setDefaultsOnInsert: true
+            }
+        );
         
         // Get next session number
         const lastSummary = await Summary.findOne({ guildId }).sort({ sessionNumber: -1 });

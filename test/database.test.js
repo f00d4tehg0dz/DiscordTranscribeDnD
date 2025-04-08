@@ -6,8 +6,7 @@ import Campaign from '../models/Campaign.js';
 import crypto from 'crypto';
 
 // Mock environment variables
-process.env.ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
-
+process.env.ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 
 describe('Database Storage Tests', () => {
     // Import generateSummary dynamically when needed
@@ -16,8 +15,7 @@ async function getGenerateSummary() {
     return generateSummary;
 }
 
-
-    const TEST_GUILD_ID = 'testGuild123';
+    const TEST_GUILD_ID = '519344197074026526';
     const TEST_CAMPAIGN_NAME = 'Test Campaign';
     const TEST_DM_ID = 'dm123';
     

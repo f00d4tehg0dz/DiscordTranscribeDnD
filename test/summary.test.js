@@ -3,7 +3,7 @@ import { generateSummary } from '../utility/summary.js';
 import { formatMessageContent } from '../utility/formatting.js';
 
 describe('Summary Generation Tests', () => {
-    const TEST_GUILD_ID = 'testGuild123';
+    const TEST_GUILD_ID = '519344197074026526';
     const TEST_CAMPAIGN_NAME = 'Test Campaign';
     const TEST_DM_ID = 'dm123';
     

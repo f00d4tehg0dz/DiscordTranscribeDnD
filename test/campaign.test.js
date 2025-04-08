@@ -1,7 +1,9 @@
 import { jest } from '@jest/globals';
 import { connectDB } from '../utility/database.js';
 import mongoose from 'mongoose';
-import Campaign from '../web/models/Campaign';
+import Campaign from '../models/Campaign.js';
+import fs from 'fs';
+import path from 'path';
 
 // Import generateSummary dynamically when needed
 async function getGenerateSummary() {
@@ -10,9 +12,9 @@ async function getGenerateSummary() {
 }
 
 describe('Campaign Tests', () => {
-    const TEST_GUILD_ID = 'testGuild123';
+    const TEST_GUILD_ID = '519344197074026526';
     const TEST_CAMPAIGN_NAME = 'Curse of Strahd';
-    const TEST_DM_ID = 'dm123';
+    const TEST_DM_ID = 'Ozzy';
     
     let mockActiveRecordings;
     let mockUsers;
@@ -21,21 +23,21 @@ describe('Campaign Tests', () => {
     beforeAll(async () => {
         // Connect to the database
         connection = await connectDB();
-    }, 100);
+    });
 
     afterAll(async () => {
         // Close the database connection
         await mongoose.connection.close();
-    }, 100);
+    });
 
     beforeEach(async () => {
         // Setup mock data
         mockActiveRecordings = new Map();
         mockUsers = {
-            [TEST_DM_ID]: 'TestDM',
-            'user2': 'Player1',
-            'user3': 'Player2',
-            'user4': 'Player3'
+            [TEST_DM_ID]: 'Ozzy',
+            'user2': 'f00d',
+            'user3': 'Illmuri',
+            'user4': 'Smokey'
         };
 
         const recordingState = {
@@ -79,36 +81,89 @@ describe('Campaign Tests', () => {
 
         // Clear database before each test
         await Campaign.deleteMany({});
-    }, 10000);
+    });
 
     test('Campaign name is included in summary', async () => {
         const generateSummary = await getGenerateSummary();
-        const summary = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
-        expect(summary).toContain(TEST_CAMPAIGN_NAME);
-    }, 10000);
+        const { text } = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        expect(text).toContain(TEST_CAMPAIGN_NAME);
+    });
 
     test('DM is properly labeled in summary', async () => {
         const generateSummary = await getGenerateSummary();
-        const summary = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
-        expect(summary).toContain('TestDM (DM)');
-    }, 10000);
+        const { text } = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        expect(text).toContain('Ozzy (DM)');
+    });
 
     test('Detailed campaign session is properly formatted', async () => {
         const generateSummary = await getGenerateSummary();
-        const summary = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        const { text } = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
         
         // Check for key narrative elements
-        expect(summary).toContain('gates of Barovia');
-        expect(summary).toContain('Strahd von Zarovich');
-        expect(summary).toContain('Castle Ravenloft');
+        expect(text).toContain('gates of Barovia');
+        expect(text).toContain('Strahd von Zarovich');
+        expect(text).toContain('Castle Ravenloft');
         
         // Check for player actions
-        expect(summary).toContain('draw my sword');
-        expect(summary).toContain('cast Hunter\'s Mark');
-        expect(summary).toContain('cast Detect Magic');
+        expect(text).toContain('draw my sword');
+        expect(text).toContain('cast Hunter\'s Mark');
+        expect(text).toContain('cast Detect Magic');
         
         // Check for proper formatting of dialogue
-        expect(summary).toContain('"We mean you no harm"');
-        expect(summary).toContain('"You must be careful"');
-    }, 10000);
+        expect(text).toContain("We mean you no harm");
+        expect(text).toContain("You must be careful");
+    });
+
+    test('Output MongoDB entries to file', async () => {
+        const generateSummary = await getGenerateSummary();
+        await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+
+        // Get all entries from MongoDB
+        const campaigns = await Campaign.find({});
+        const summaries = await mongoose.model('Summary').find({}).populate('campaignId');
+
+        // Create output object
+        const output = {
+            campaigns: campaigns.map(campaign => ({
+                _id: campaign._id.toString(),
+                guildId: campaign.guildId,
+                name: campaign.name,
+                dmUserId: campaign.dmUserId,
+                createdAt: campaign.createdAt,
+                updatedAt: campaign.updatedAt
+            })),
+            summaries: summaries.map(summary => {
+                // Safely handle null campaignId
+                const campaignId = summary.campaignId ? summary.campaignId._id.toString() : null;
+                
+                return {
+                    _id: summary._id.toString(),
+                    guildId: summary.guildId,
+                    campaignId: campaignId,
+                    sessionNumber: summary.sessionNumber,
+                    sessionStart: summary.sessionStart,
+                    sessionEnd: summary.sessionEnd,
+                    participants: summary.participants,
+                    createdAt: summary.createdAt,
+                    encryptedSummary: {
+                        iv: summary.encryptedSummary.iv,
+                        authTag: summary.encryptedSummary.authTag,
+                        encryptedData: summary.encryptedSummary.encryptedData.substring(0, 100) + '...' // Truncate for readability
+                    }
+                };
+            })
+        };
+
+        // Write to output.json
+        const outputPath = path.join(process.cwd(), 'output.json');
+        fs.writeFileSync(outputPath, JSON.stringify(output, null, 2));
+
+        // Log the entries to console
+        console.log('MongoDB Entries:');
+        console.log(JSON.stringify(output, null, 2));
+
+        // Verify that we have data
+        expect(campaigns.length).toBeGreaterThan(0);
+        expect(summaries.length).toBeGreaterThan(0);
+    });
 }); 

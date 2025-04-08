@@ -3,11 +3,16 @@ import { getServerSession } from 'next-auth';
 import { connectDB } from '@/lib/mongodb';
 import Summary from '@/models/Summary';
 import Campaign from '@/models/Campaign';
+import { authOptions } from '../auth/[...nextauth]/config';
+import { decryptSummary } from '@/lib/encryption';
 
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession();
+    const session = await getServerSession(authOptions);
+    console.log('Session in API route:', session);
+
     if (!session) {
+      console.log('No session found');
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -15,7 +20,7 @@ export async function GET(request: Request) {
     const guildId = searchParams.get('guildId');
     const campaignId = searchParams.get('campaignId');
     const page = parseInt(searchParams.get('page') || '1');
-    const limit = 10;
+    const limit = parseInt(searchParams.get('limit') || '10');
 
     if (!guildId) {
       return NextResponse.json({ error: 'Guild ID is required' }, { status: 400 });
@@ -23,48 +28,91 @@ export async function GET(request: Request) {
 
     // Check if user has access to this guild
     const userGuilds = session.guilds || [];
+    console.log('User guilds:', userGuilds);
+    console.log('Requested guild ID:', guildId);
+    
     const hasAccess = userGuilds.some(guild => guild.id === guildId);
+    console.log('Has access:', hasAccess);
     
     if (!hasAccess) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+      return NextResponse.json({ 
+        error: 'Access denied',
+        details: {
+          requestedGuildId: guildId,
+          userGuilds: userGuilds.map(g => g.id)
+        }
+      }, { status: 403 });
     }
 
+    console.log('Connecting to MongoDB...');
     await connectDB();
+    console.log('Connected to MongoDB');
 
     // Get campaigns for the guild
+    console.log('Fetching campaigns for guild:', guildId);
     const campaigns = await Campaign.find({ guildId });
-    
+    console.log('Found campaigns:', campaigns.length);
+
     // Build query for summaries
-    const query: any = { guildId };
+    const query: { guildId: string; campaignId?: string } = { guildId };
     if (campaignId) {
       query.campaignId = campaignId;
     }
 
-    // Get paginated summaries
+    // Calculate pagination
     const skip = (page - 1) * limit;
+
+    // Find summaries for the guild
+    console.log('Fetching summaries with query:', query);
     const summaries = await Summary.find(query)
-      .sort({ sessionStart: -1 })
+      .sort({ sessionNumber: -1 })
       .skip(skip)
       .limit(limit)
       .populate('campaignId');
+    console.log('Found summaries:', summaries.length);
+
+    // Decrypt summaries using the model's decrypt method
+    const decryptedSummaries = summaries.map(summary => {
+      try {
+        console.log('Summary data before decryption:', {
+          iv: summary.encryptedSummary.iv,
+          authTag: summary.encryptedSummary.authTag,
+          encryptedData: summary.encryptedSummary.encryptedData.substring(0, 100) + '...'
+        });
+        const decryptedText = decryptSummary(summary.encryptedSummary);
+        if (!decryptedText) {
+          console.error('Failed to decrypt summary:', summary._id);
+          return null;
+        }
+        return {
+          ...summary.toObject(),
+          summary: decryptedText
+        };
+      } catch (error) {
+        console.error('Error decrypting summary:', error);
+        console.error('Summary data:', summary.toObject());
+        return null;
+      }
+    }).filter(Boolean);
 
     // Get total count for pagination
     const total = await Summary.countDocuments(query);
+    console.log('Total summaries:', total);
 
-    return NextResponse.json({ 
-      summaries,
+    return NextResponse.json({
+      summaries: decryptedSummaries,
       campaigns,
       pagination: {
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit)
+        pages: Math.ceil(total / limit)
       }
     });
   } catch (error) {
     console.error('Error fetching summaries:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'Failed to fetch summaries' },
       { status: 500 }
     );
   }
