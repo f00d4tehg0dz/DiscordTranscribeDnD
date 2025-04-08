@@ -80,6 +80,17 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
     }
     
     const transcriptions = recordingState.transcriptions || {};
+    
+    // Check if there are any transcriptions
+    const hasTranscriptions = Object.values(transcriptions).some(userTranscriptions => 
+        Array.isArray(userTranscriptions) && userTranscriptions.length > 0
+    );
+    
+    if (!hasTranscriptions) {
+        console.log('No transcriptions found for guild:', guildId);
+        return { text: '', cliffNotes: '', metadata: {} };
+    }
+    
     const summaryLines = [];
     let relevantTranscriptions = {};
     
