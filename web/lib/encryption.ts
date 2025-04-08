@@ -6,24 +6,27 @@ interface EncryptedData {
   authTag: string;
 }
 
+// Validate encryption key
+function validateKey(key: string): Buffer {
+  if (!key) {
+    throw new Error('ENCRYPTION_KEY environment variable is not set');
+  }
+  const keyBuffer = Buffer.from(key, 'base64');
+  if (keyBuffer.length !== 32) {
+    throw new Error('ENCRYPTION_KEY must be 32 bytes (44 base64 characters)');
+  }
+  return keyBuffer;
+}
+
 // Encrypt text using AES-256-GCM
 export function encryptSummary(text: string): EncryptedData {
   try {
-    const key = process.env.ENCRYPTION_KEY;
-    if (!key) {
-      throw new Error('ENCRYPTION_KEY environment variable is not set');
-    }
-    const keyBuffer = Buffer.from(key, 'base64');
-    if (keyBuffer.length !== 32) {
-      throw new Error('ENCRYPTION_KEY must be 32 bytes (44 base64 characters)');
-    }
-
+    const keyBuffer = validateKey(process.env.ENCRYPTION_KEY || '');
     const iv = crypto.randomBytes(16);
     const cipher = crypto.createCipheriv('aes-256-gcm', keyBuffer, iv);
     
     let encrypted = cipher.update(text, 'utf8', 'base64');
     encrypted += cipher.final('base64');
-    
     const authTag = cipher.getAuthTag();
 
     return {
@@ -40,15 +43,7 @@ export function encryptSummary(text: string): EncryptedData {
 // Decrypt text using AES-256-GCM
 export function decryptSummary(encrypted: EncryptedData): string {
   try {
-    const key = process.env.ENCRYPTION_KEY;
-    if (!key) {
-      throw new Error('ENCRYPTION_KEY environment variable is not set');
-    }
-    const keyBuffer = Buffer.from(key, 'base64');
-    // if (keyBuffer.length !== 32) {
-    //   throw new Error('ENCRYPTION_KEY must be 32 bytes (44 base64 characters)');
-    // }
-    
+    const keyBuffer = validateKey(process.env.ENCRYPTION_KEY || '');
     const iv = Buffer.from(encrypted.iv, 'base64');
     const authTag = Buffer.from(encrypted.authTag, 'base64');
     
