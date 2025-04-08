@@ -54,3 +54,64 @@ https://discord.com/oauth2/authorize?client_id=879500808536870952
 ## Privacy Notice
 
 This bot records audio from voice channels and sends it to OpenAI's servers for transcription. Make sure all users are aware of this when using the bot.
+
+
+
+
+Discord Bot (The Listener and Recorder)
+What it does:
+Joins voice channels in Discord servers
+Listens to people talking during D&D sessions
+Records the audio and converts it to text (transcription)
+Keeps track of who's talking and when
+Generates summaries of the session
+Creates quick "cliff notes" of important moments
+How it works:
+When someone starts a session with /startsession, the bot joins the voice channel
+It records everyone's voice and breaks it into small chunks
+Uses OpenAI's Whisper AI to turn speech into text
+When the session ends with /endsession, it:
+Creates a full summary of everything that happened
+Makes a shorter version with just the important parts
+Saves everything securely in a database
+Web App (The Story Viewer)
+What it does:
+Shows all your D&D session summaries in a nice format
+Lets you browse through different campaigns
+Displays who was in each session
+Shows both the full summary and the quick cliff notes
+Keeps everything organized by campaign and session number
+How it works:
+You log in with your Discord account
+It shows you all the servers you're in
+You can pick a server and see all its D&D sessions
+Everything is stored securely and encrypted
+The interface is designed to be easy to read and navigate
+Security Features:
+All summaries are encrypted before being stored
+Only people in the Discord server can see the summaries
+Your data is protected with strong encryption
+The bot and web app work together securely
+Special Features:
+For Long Sessions:
+Can handle sessions lasting 5+ hours
+Breaks down long recordings into manageable chunks
+Keeps track of memory usage to prevent crashes
+Cleans up temporary files automatically
+For Better Organization:
+Automatically labels the Dungeon Master (DM)
+Keeps track of all participants
+Organizes sessions by campaign
+Numbers sessions automatically
+For Better Reading:
+Formats the text to be easy to read
+Highlights important moments
+Shows who said what
+Includes timestamps and session duration
+Think of it like having a really smart assistant who:
+Sits in on your D&D game and takes notes
+Writes down everything that happens
+Picks out the most important parts
+Stores everything in a magic book (database)
+Lets you read it all later in a nice, organized way
+The bot is like the note-taker, and the web app is like the magic book where you can read all the stories later!

@@ -23,6 +23,7 @@ interface ISummary {
     isDM: boolean;
   }>;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 interface ISummaryMethods {
@@ -76,6 +77,10 @@ const SummarySchema = new mongoose.Schema<ISummary, SummaryModel, ISummaryMethod
     type: Date,
     default: Date.now,
   },
+  updatedAt: {
+    type: Date,
+    default: Date.now,
+  },
 }, {
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
@@ -83,11 +88,21 @@ const SummarySchema = new mongoose.Schema<ISummary, SummaryModel, ISummaryMethod
 
 // Add methods for encryption/decryption
 SummarySchema.methods.encryptSummary = function(text: string): void {
+  if (!text) {
+    throw new Error('No text provided for summary encryption');
+  }
+  console.log('Encrypting summary text:', text.substring(0, 100) + '...');
   this.encryptedSummary = encryptSummary(text);
+  console.log('Summary encryption result:', this.encryptedSummary);
 };
 
 SummarySchema.methods.encryptCliffNotes = function(text: string): void {
+  if (!text) {
+    throw new Error('No text provided for cliff notes encryption');
+  }
+  console.log('Encrypting cliff notes:', text.substring(0, 100) + '...');
   this.encryptedCliffNotes = encryptSummary(text);
+  console.log('Cliff notes encryption result:', this.encryptedCliffNotes);
 };
 
 SummarySchema.methods.decryptSummary = function(): string | null {
@@ -107,6 +122,12 @@ SummarySchema.virtual('summary').get(function() {
 
 SummarySchema.virtual('cliffNotes').get(function() {
   return this.decryptCliffNotes();
+});
+
+// Update the updatedAt timestamp before saving
+SummarySchema.pre('save', function(next) {
+  this.updatedAt = new Date();
+  next();
 });
 
 export default mongoose.models.Summary || mongoose.model<ISummary, SummaryModel>('Summary', SummarySchema); 
