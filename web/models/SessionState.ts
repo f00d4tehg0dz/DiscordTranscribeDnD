@@ -16,6 +16,7 @@ interface ISessionState {
   characters: Array<{
     name: string;
     aliases?: string[];
+    isNPC: boolean;
   }>;
   createdAt: Date;
   updatedAt: Date;
