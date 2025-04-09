@@ -2,8 +2,11 @@ import { formatTime, formatMessageContent, timeSince } from './formatting.js';
 import { connectDB } from './database.js';
 import Summary from '../models/Summary.js';
 import Campaign from '../models/Campaign.js';
+import { SessionState } from '../models/SessionState.js';
 import crypto from 'crypto';
-
+import { client } from '../index.js';
+import mongoose from 'mongoose';
+    
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
 
 if (!ENCRYPTION_KEY) {
@@ -18,6 +21,33 @@ const validateKey = (key) => {
 //   }
   return keyBuffer;
 };
+
+// Function to get a Discord username from user ID
+async function getUsernameFromDiscord(userId) {
+  try {
+    // First, check if we can find the user in cache
+    let user = client.users.cache.get(userId);
+    
+    // If not in cache, try to fetch from API
+    if (!user) {
+      try {
+        user = await client.users.fetch(userId, { force: true });
+      } catch (fetchError) {
+        console.error(`Error fetching user details for ${userId}:`, fetchError);
+        return null;
+      }
+    }
+    
+    if (user) {
+      return user.username;
+    }
+    
+    return null;
+  } catch (error) {
+    console.error(`Error getting username for ${userId}:`, error);
+    return null;
+  }
+}
 
 const encrypt = (text) => {
   try {
@@ -70,39 +100,87 @@ function shouldBreakParagraph(currentText, previousText) {
  * @param {Object} users - Object containing user information
  * @param {string} guildId - The guild ID
  * @param {Date} [fromTime=null] - Optional start time for filtering messages
+ * @param {Object} [campaign=null] - Optional campaign object
  * @returns {Object} Summary object containing text and metadata
  */
-export async function generateSummary(activeRecordings, users, guildId, fromTime = null) {
+export async function generateSummary(activeRecordings, users, guildId, fromTime = null, campaign = null) {
     try {
         // Validate inputs
         if (!activeRecordings || !users || !guildId) {
-            throw new Error('Missing required parameters for summary generation');
+            console.error('Missing required parameters for generateSummary');
+            return { text: '', cliffNotes: '' };
         }
 
         const recordingState = activeRecordings.get(guildId);
         if (!recordingState) {
             console.error('No recording state found for guild:', guildId);
-            return { text: '', cliffNotes: '', metadata: {} };
+            return { text: '', cliffNotes: '' };
         }
         
-        const transcriptions = recordingState.transcriptions || {};
+        // Initialize transcriptions variable
+        let transcriptions = recordingState.transcriptions || {};
         
-        // Check if there are any transcriptions
-        const hasTranscriptions = Object.values(transcriptions).some(userTranscriptions => 
-            Array.isArray(userTranscriptions) && userTranscriptions.length > 0
-        );
+        // Add retry mechanism for checking transcriptions
+        let retries = 3;
+        let hasTranscriptions = false;
+        
+        while (retries > 0) {
+            hasTranscriptions = Object.values(transcriptions).some(userTranscriptions => 
+                Array.isArray(userTranscriptions) && userTranscriptions.length > 0
+            );
+            
+            if (hasTranscriptions) {
+                break;
+            }
+            
+            console.log(`No transcriptions found yet, retrying in 2 seconds... (${retries} attempts remaining)`);
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            retries--;
+            
+            // Update transcriptions after delay
+            transcriptions = recordingState.transcriptions || {};
+        }
         
         if (!hasTranscriptions) {
-            console.log('No transcriptions found for guild:', guildId);
-            return { text: '', cliffNotes: '', metadata: {} };
+            console.log('No transcriptions found after retries for guild:', guildId);
+            return { text: '', cliffNotes: '' };
         }
 
-        // Validate and sanitize campaign name
-        const campaignName = (recordingState.campaignName || 'DnD Campaign Session').trim();
-        if (campaignName.length > 100) {
-            console.warn('Campaign name too long, truncating');
-            campaignName = campaignName.substring(0, 100);
+        // Get campaign ID from the recording state or provided campaign
+        let campaignId = campaign?._id || recordingState.campaignId;
+        if (!campaignId) {
+            // Validate required fields
+            if (!recordingState.campaignName) {
+                console.error('Campaign name is required but not found in recording state');
+                return { text: '', cliffNotes: '' };
+            }
+            if (!recordingState.dmUserId) {
+                console.error('DM user ID is required but not found in recording state');
+                return { text: '', cliffNotes: '' };
+            }
+
+            // Try to find an existing campaign
+            const existingCampaign = await Campaign.findOne({
+                guildId: guildId,
+                name: recordingState.campaignName
+            });
+            
+            if (existingCampaign) {
+                campaignId = existingCampaign._id;
+            } else {
+                // Create a new campaign if none exists
+                const newCampaign = new Campaign({
+                    guildId: guildId,
+                    name: recordingState.campaignName,
+                    dmUserId: recordingState.dmUserId
+                });
+                await newCampaign.save();
+                campaignId = newCampaign._id;
+            }
         }
+
+        // Get campaign name for display purposes
+        const campaignName = campaign?.name || recordingState.campaignName || 'Unnamed Campaign';
 
         // Validate session times
         const sessionStart = recordingState.sessionStart;
@@ -146,6 +224,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
 
         // Sort all transcriptions chronologically
         allTranscriptionsSorted.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        console.log('Sorted transcriptions:', allTranscriptionsSorted);
 
         // Generate summary text
         const summaryLines = [];
@@ -156,9 +235,35 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
 
         // Add campaign name as the first line
         summaryLines.push(`# ${campaignName}\n`);
+        console.log('Added campaign name:', campaignName);
+
+        // Create a sanitized user map to avoid undefined issues
+        const userMap = {};
+        Object.entries(users).forEach(([id, name]) => {
+            if (id && name) {
+                userMap[id] = name;
+            }
+        });
+        
+        console.log('User map:', userMap);
+        console.log('DM User ID:', recordingState.dmUserId);
 
         for (const t of allTranscriptionsSorted) {
-            const userName = users[t.userId] || 'Unknown';
+            console.log('Processing transcription:', t);
+            // Try to get username from the Discord API if not in userMap
+            let userName = userMap[t.userId];
+            if (!userName) {
+                const discordUserName = await getUsernameFromDiscord(t.userId);
+                if (discordUserName) {
+                    userName = discordUserName;
+                    // Add to userMap for future reference
+                    userMap[t.userId] = discordUserName;
+                } else {
+                    // Only use fallback if Discord API also fails
+                    userName = `User-${t.userId.substring(0, 6)}`;
+                }
+            }
+            
             const formattedTime = formatTime(t.timestamp);
             
             if (currentSpeaker !== t.userId || 
@@ -166,9 +271,22 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
                 
                 if (currentMessages.length > 0) {
                     const formattedContent = formatMessageContent(currentMessages);
+                    // Get speaker name with advanced fallback
+                    let speakerName = userMap[currentSpeaker];
+                    if (!speakerName) {
+                        const discordUserName = await getUsernameFromDiscord(currentSpeaker);
+                        if (discordUserName) {
+                            speakerName = discordUserName;
+                            // Cache for future use
+                            userMap[currentSpeaker] = discordUserName;
+                        } else {
+                            speakerName = `User-${currentSpeaker.substring(0, 6)}`;
+                        }
+                    }
+                    
                     const speakerLabel = currentSpeaker === recordingState.dmUserId ? 
-                        `**${users[currentSpeaker]} (DM)**` : 
-                        `**${users[currentSpeaker]}**`;
+                        `**${speakerName} (DM)**` : 
+                        `**${speakerName}**`;
                     summaryLines.push(`${speakerLabel} (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
                     messageCount++;
                 }
@@ -185,16 +303,30 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
         // Handle last speaker
         if (currentMessages.length > 0) {
             const formattedContent = formatMessageContent(currentMessages);
+            // Get speaker name with advanced fallback
+            let speakerName = userMap[currentSpeaker];
+            if (!speakerName) {
+                const discordUserName = await getUsernameFromDiscord(currentSpeaker);
+                if (discordUserName) {
+                    speakerName = discordUserName;
+                    // Cache for future use
+                    userMap[currentSpeaker] = discordUserName;
+                } else {
+                    speakerName = `User-${currentSpeaker.substring(0, 6)}`;
+                }
+            }
+            
             const speakerLabel = currentSpeaker === recordingState.dmUserId ? 
-                `**${users[currentSpeaker]} (DM)**` : 
-                `**${users[currentSpeaker]}**`;
+                `**${speakerName} (DM)**` : 
+                `**${speakerName}**`;
             summaryLines.push(`${speakerLabel} (${formatTime(currentMessages[0].timestamp)}):\n${formattedContent}`);
         }
 
         const summaryText = summaryLines.join('\n\n');
+        console.log('Generated summary text:', summaryText);
         if (!summaryText.trim()) {
             console.log('No valid transcriptions to summarize');
-            return { text: '', cliffNotes: '', metadata: {} };
+            return { text: '', cliffNotes: '' };
         }
 
         // Generate cliff notes
@@ -209,7 +341,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
         }
 
         const summaryMetadata = {
-            users: Object.values(users),
+            users: Object.values(userMap),
             sessionDuration: timeSince(recordingState.sessionStart),
             timestamp: new Date(),
             campaignName: campaignName,
@@ -220,37 +352,59 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
         try {
             await connectDB();
             
-            const campaign = await Campaign.findOneAndUpdate(
-                { guildId },
-                {
-                    $setOnInsert: {
-                        name: campaignName,
-                        dmUserId: recordingState.dmUserId
-                    }
-                },
-                { 
-                    upsert: true,
-                    new: true,
-                    setDefaultsOnInsert: true
-                }
-            );
+            // Find active session or create a new campaign if no session exists
+            let sessionId = null;
             
-            const lastSummary = await Summary.findOne({ guildId }).sort({ sessionNumber: -1 });
+            // Try to find an active session for this guild
+            const activeSession = await SessionState.getActiveSession(guildId);
+            
+            if (activeSession) {
+                console.log('Found active session:', activeSession._id);
+                sessionId = activeSession._id;
+            }
+            
+            // Get the last summary for this campaign to determine the next session number
+            const lastSummary = await Summary.findOne({ campaignId: campaignId })
+                .sort({ sessionNumber: -1 })
+                .select('sessionNumber')
+                .lean();
+
             const sessionNumber = lastSummary ? lastSummary.sessionNumber + 1 : 1;
             
+            // Create the summary
             const summary = new Summary({
                 guildId,
-                campaignId: campaign._id,
+                campaignId,
                 sessionNumber,
                 sessionStart: recordingState.sessionStart,
                 sessionEnd: new Date(),
-                participants: Object.entries(users).map(([userId, username]) => ({
-                    userId,
-                    username,
-                    isDM: userId === recordingState.dmUserId
-                }))
+                transcription: encryptedSummary,
+                cliffNotes: encryptedCliffNotes,
+                language: 'en' // Default to English
             });
-
+            
+            // Link to session if available, otherwise link to campaign
+            if (sessionId) {
+                summary.sessionId = sessionId;
+            } else if (!summary.campaignId) {
+                // If no campaign provided, find or create one
+                const existingCampaign = await Campaign.findOneAndUpdate(
+                    { guildId, name: campaignName },
+                    {
+                        $setOnInsert: {
+                            name: campaignName,
+                            dmUserId: recordingState.dmUserId
+                        }
+                    },
+                    { 
+                        upsert: true,
+                        new: true,
+                        setDefaultsOnInsert: true
+                    }
+                );
+                summary.campaignId = existingCampaign._id;
+            }
+            
             // Encrypt and store the summary
             console.log('Encrypting summary and cliff notes...');
             console.log('Summary text length:', summaryText.length);
@@ -266,6 +420,8 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             return {
                 text: summaryText,
                 cliffNotes,
+                campaignId,
+                campaignName,
                 metadata: summaryMetadata
             };
         } catch (error) {
@@ -313,7 +469,7 @@ export async function generateCliffNotes(summaryText) {
                 messages: [
                     {
                         role: 'system',
-                        content: `You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries.
+                        content: `You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries. If the session is a one-shot, focus on the plot and the characters' actions. If the session is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a short, don't make up a story, just say that the session was short.
                         
                         Add appropriate emojis for different types of actions:
                         - ⚔️ for melee attacks and combat
@@ -440,7 +596,7 @@ export function splitSummaryForDiscord(summaryText, campaignName, sessionDuratio
         
         // Format each chunk with headers and footers
         return chunks.map((chunk, i) => {
-            const header = i === 0 ? `# ${sanitizedCampaignName}\n\n` : '';
+            const header = i === 0 ? '' : '';
             const footer = i === chunks.length - 1 ? `\n\n*Session Duration: ${sanitizedDuration}*` : '';
             return `${header}${chunk}${footer}`;
         });

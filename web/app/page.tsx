@@ -83,6 +83,22 @@ export default function Home() {
     }
   };
 
+  const handleCampaignChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const campaignId = event.target.value;
+    setSelectedCampaign(campaignId);
+    setPage(1);
+    setSummaries([]);
+    
+    // Update URL with campaign ID
+    const url = new URL(window.location.href);
+    url.searchParams.set('guildId', selectedGuild);
+    url.searchParams.set('campaignId', campaignId);
+    window.history.pushState({}, '', url.toString());
+    
+    // Fetch summaries for the selected campaign
+    fetchSummaries();
+  };
+
   if (status === 'loading') {
     return (
       <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">
@@ -138,12 +154,8 @@ export default function Home() {
             <div className="mb-4">
               <label className="block text-white font-serif mb-2">Select Your Campaign:</label>
               <select
-                value={selectedCampaign}
-                onChange={(e) => {
-                  setSelectedCampaign(e.target.value);
-                  setPage(1);
-                  setSummaries([]);
-                }}
+                value={selectedCampaign || ''}
+                onChange={handleCampaignChange}
                 className="w-full p-2 rounded-lg border border-white/20 bg-[#2a2a2a] font-serif text-white focus:ring-2 focus:ring-[#8b5cf6]/50 focus:border-transparent transition-all duration-200 hover:border-[#8b5cf6]/30"
               >
                 <option value="">All Campaigns</option>

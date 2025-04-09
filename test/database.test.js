@@ -3,6 +3,7 @@ import { connectDB } from '../utility/database.js';
 import mongoose from 'mongoose';
 import Summary from '../models/Summary.js';
 import Campaign from '../models/Campaign.js';
+import { SessionState } from '../models/SessionState.js';
 import crypto from 'crypto';
 
 // Mock environment variables
@@ -10,10 +11,10 @@ process.env.ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 
 describe('Database Storage Tests', () => {
     // Import generateSummary dynamically when needed
-async function getGenerateSummary() {
-    const { generateSummary } = await import('../utility/summary.js');
-    return generateSummary;
-}
+    async function getGenerateSummary() {
+        const { generateSummary } = await import('../utility/summary.js');
+        return generateSummary;
+    }
 
     const TEST_GUILD_ID = '519344197074026526';
     const TEST_CAMPAIGN_NAME = 'Test Campaign';
@@ -21,6 +22,7 @@ async function getGenerateSummary() {
     
     let mockActiveRecordings;
     let mockUsers;
+    let testSession;
 
     beforeAll(async () => {
         try {
@@ -75,6 +77,17 @@ async function getGenerateSummary() {
         try {
             await Summary.deleteMany({});
             await Campaign.deleteMany({});
+            await SessionState.deleteMany({});
+            
+            // Create a test session for some tests
+            testSession = new SessionState({
+                guildId: TEST_GUILD_ID,
+                campaignName: TEST_CAMPAIGN_NAME,
+                language: 'en',
+                startTime: new Date(),
+                status: 'active'
+            });
+            await testSession.save();
         } catch (error) {
             console.error('Failed to clear database:', error);
             throw error;
@@ -93,7 +106,20 @@ async function getGenerateSummary() {
         expect(storedSummary.encryptedSummary.authTag).toBeTruthy();
     }, 10000);
 
-    test('Campaign is created and associated with summary', async () => {
+    test('Summary is linked to active session when available', async () => {
+        const generateSummary = await getGenerateSummary();
+        const summary = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        const storedSummary = await Summary.findOne({ guildId: TEST_GUILD_ID });
+        
+        expect(storedSummary).toBeTruthy();
+        expect(storedSummary.sessionId).toBeTruthy();
+        expect(storedSummary.sessionId.toString()).toBe(testSession._id.toString());
+    }, 10000);
+
+    test('Summary is linked to campaign as fallback when no session exists', async () => {
+        // Delete the test session to test fallback behavior
+        await SessionState.deleteMany({});
+        
         const generateSummary = await getGenerateSummary();
         const summary = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
         const storedSummary = await Summary.findOne({ guildId: TEST_GUILD_ID }).populate('campaignId');
@@ -134,5 +160,19 @@ async function getGenerateSummary() {
         expect(storedSummary.participants.map(p => p.userId)).toEqual(
             expect.arrayContaining([TEST_DM_ID, 'user2', 'user3'])
         );
+    }, 10000);
+    
+    test('User names are properly handled even when undefined', async () => {
+        // Create a mock recording with undefined user
+        const problematicUserID = 'undefinedUser';
+        mockActiveRecordings.get(TEST_GUILD_ID).transcriptions[problematicUserID] = [
+            { text: "This user is not in the users object.", timestamp: new Date() }
+        ];
+        
+        const generateSummary = await getGenerateSummary();
+        const summary = await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        
+        // Check that summary contains a fallback name for the undefined user
+        expect(summary.text).toContain(`User-${problematicUserID.substring(0, 6)}`);
     }, 10000);
 }); 

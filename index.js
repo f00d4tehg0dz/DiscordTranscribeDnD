@@ -18,6 +18,67 @@ import Campaign from './models/Campaign.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Load slash commands from the commands directory
+async function loadCommands() {
+	const commandsPath = path.join(__dirname, 'commands');
+	const commandFiles = [];
+	
+	// Read command files from the main commands directory
+	try {
+		const mainFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
+		mainFiles.forEach(file => {
+			commandFiles.push({ path: path.join(commandsPath, file), relativePath: `./${file}` });
+		});
+	} catch (error) {
+		console.error('Error reading main commands directory:', error);
+	}
+	
+	// Read command files from subdirectories
+	try {
+		const dirs = fs.readdirSync(commandsPath, { withFileTypes: true })
+			.filter(dirent => dirent.isDirectory())
+			.map(dirent => dirent.name);
+			
+		for (const dir of dirs) {
+			const subDirPath = path.join(commandsPath, dir);
+			const subFiles = fs.readdirSync(subDirPath).filter(file => file.endsWith('.js'));
+			
+			subFiles.forEach(file => {
+				commandFiles.push({ path: path.join(subDirPath, file), relativePath: `./${dir}/${file}` });
+			});
+		}
+	} catch (error) {
+		console.error('Error reading command subdirectories:', error);
+	}
+	
+	const commands = [];
+	
+	// Import each command module
+	for (const file of commandFiles) {
+		try {
+			// Import the command module using dynamic import
+			const fullImportPath = `./commands/${file.relativePath.replace(/^\.\//,'').replace(/\\/g, '/')}`;
+			console.log(`Loading command from ${fullImportPath}`);
+			const commandModule = await import(fullImportPath);
+			
+			if (commandModule.data && commandModule.execute) {
+				commands.push({
+					data: commandModule.data,
+					execute: commandModule.execute
+				});
+				client.commands.set(commandModule.data.name, commandModule);
+				console.log(`Successfully loaded command: ${commandModule.data.name}`);
+			} else {
+				console.log(`[WARNING] Command at ${file.path} is missing required "data" or "execute" property`);
+			}
+		} catch (error) {
+			console.error(`[ERROR] Failed to load command from ${file.path}:`, error);
+		}
+	}
+	
+	return commands;
+}
+
 const client = new Client({
 	intents: [
 		GatewayIntentBits.Guilds,
@@ -58,6 +119,10 @@ const MAX_BUFFER_DURATION = 5 * 60 * 1000; // 5 minutes
 client.once(Events.ClientReady, async (c) => {
 	console.log(`Ready! Logged in as ${c.user.tag}`);
 
+	// Load commands from the filesystem
+	const commands = await loadCommands();
+	console.log(`Loaded ${commands.length} command(s) from the filesystem`);
+
 	// Register global slash commands
 	try {
 		console.log('Registering global slash commands...');
@@ -82,13 +147,23 @@ client.once(Events.ClientReady, async (c) => {
 				
 			new SlashCommandBuilder()
 				.setName('unregister')
-				.setDescription('Completely remove the bot from your server')
+				.setDescription('Completely remove the bot from your server'),
+			
+			// The session command is now loaded from commands/session.js
+			// and will be added to globalCommands in the forEach loop below
 		];
+		
+		// Add commands from the filesystem to global commands
+		commands.forEach(command => {
+			if (command.data) {
+				globalCommands.push(command.data);
+			}
+		});
 		
 		const rest = new REST({ version: '10' }).setToken(token);
 		await rest.put(
 			Routes.applicationCommands(c.user.id),
-			{ body: globalCommands.map(command => command.toJSON()) },
+			{ body: globalCommands.map(command => typeof command.toJSON === 'function' ? command.toJSON() : command) },
 		);
 		console.log('Global commands registered successfully');
 		
@@ -121,11 +196,11 @@ async function registerGuildCommands(clientId, guildId) {
 			
 			new SlashCommandBuilder()
 				.setName('endsession')
-				.setDescription('End session and the bot will leave the channel'),
+				.setDescription('DEPRECATED - Use /session end instead'),
 			
 			new SlashCommandBuilder()
 				.setName('startsession')
-				.setDescription('Start the game session and the bot will join the channel')
+				.setDescription('DEPRECATED - Use /session start instead')
 		];
 		
 		const rest = new REST({ version: '10' }).setToken(token);
@@ -424,27 +499,73 @@ async function startSummaryTimer(guildId) {
 	recordingState.summaryTimer = setInterval(async () => {
 		if (!recordingState.isRecording) return;
 		
-		const lastInterval = new Date(Date.now() - recordingState.summaryInterval);
-		const summary = await generateSummary(guildId, lastInterval);
-		
-		if (summary.text.trim()) {
-			const intervalMinutes = recordingState.summaryInterval / 60000;
-			const header = `## Session Summary (Last ${intervalMinutes} minutes)\n\n`;
-			const footer = `\n\n*Session duration: ${summary.metadata.sessionDuration}*`;
-			const fullMessage = header + summary.text + footer;
+		try {
+			const lastInterval = new Date(Date.now() - recordingState.summaryInterval);
+			const summary = await generateSummary(activeRecordings, users, guildId, lastInterval);
 			
-			if (textChannel) {
-				textChannel.send(fullMessage)
-					.then(() => console.log(`Posted interval summary to Discord in guild ${guildId}`))
-					.catch(err => console.error(`Failed to post summary in guild ${guildId}:`, err));
+			if (summary.text.trim()) {
+				const intervalMinutes = recordingState.summaryInterval / 60000;
+				const header = `## Session Summary (Last ${intervalMinutes} minutes)\n\n`;
+				const footer = `\n\n*Session duration: ${summary.metadata.sessionDuration}*`;
+				const fullMessage = header + summary.text + footer;
+				
+				if (textChannel) {
+					await textChannel.send(fullMessage)
+						.then(() => console.log(`Posted interval summary to Discord in guild ${guildId}`))
+						.catch(err => console.error(`Failed to post summary in guild ${guildId}:`, err));
+				}
+				
+				// Also save to a file with timestamp
+				const summaryFilePath = path.join(__dirname, `summary_${guildId}_${Date.now()}.txt`);
+				fs.writeFileSync(summaryFilePath, fullMessage);
+				console.log(`Saved summary to ${summaryFilePath}`);
 			}
-			
-			// Also save to a file with timestamp
-			const summaryFilePath = path.join(__dirname, `summary_${guildId}_${Date.now()}.txt`);
-			fs.writeFileSync(summaryFilePath, fullMessage);
-			console.log(`Saved summary to ${summaryFilePath}`);
+		} catch (error) {
+			console.error('Error in summary timer:', error);
 		}
 	}, recordingState.summaryInterval);
+}
+
+// Function to migrate an active legacy session to the new SessionState system
+async function migrateActiveRecordingToSessionState(guildId, campaignName = 'Unnamed Campaign', language = 'en') {
+	const { SessionState } = await import('./models/SessionState.js');
+	
+	// Check if there's already an active session for this guild
+	const existingSession = await SessionState.getActiveSession(guildId);
+	if (existingSession) {
+		console.log(`Session already exists for guild ${guildId}, no migration needed`);
+		return existingSession;
+	}
+	
+	// Create a new session state with data from the active recording
+	const recordingState = activeRecordings.get(guildId);
+	if (!recordingState) {
+		console.log(`No active recording found for guild ${guildId}`);
+		return null;
+	}
+	
+	try {
+		// Calculate approximate start time based on the first transcription or current time
+		const startTime = recordingState.transcriptions?.length > 0 
+			? new Date(recordingState.transcriptions[0].timestamp) 
+			: new Date();
+			
+		const newSession = new SessionState({
+			guildId,
+			campaignName,
+			language,
+			startTime,
+			status: 'active',
+			transcription: recordingState.transcriptions?.map(t => `[${new Date(t.timestamp).toISOString()}] ${t.username || 'Unknown'}: ${t.text}`).join('\n') || ''
+		});
+		
+		await newSession.save();
+		console.log(`Migrated legacy session to SessionState for guild ${guildId}`);
+		return newSession;
+	} catch (error) {
+		console.error(`Error migrating session for guild ${guildId}:`, error);
+		return null;
+	}
 }
 
 // Handle slash commands
@@ -453,6 +574,35 @@ client.on(Events.InteractionCreate, async interaction => {
 	
 	const { commandName, guildId } = interaction;
 	
+	// Check if we have a command handler for this command
+	const command = client.commands.get(commandName);
+	if (command) {
+		try {
+			await command.execute(interaction);
+			return;
+		} catch (error) {
+			console.error(`Error executing command ${commandName}:`, error);
+			
+			// Reply to the user if there was an error
+			try {
+				if (!interaction.replied && !interaction.deferred) {
+					await interaction.reply({ 
+						content: 'There was an error while executing this command!', 
+						ephemeral: true 
+					});
+				} else if (interaction.deferred) {
+					await interaction.editReply({
+						content: 'There was an error while executing this command!'
+					});
+				}
+			} catch (replyError) {
+				console.error('Failed to send error reply:', replyError);
+			}
+			return;
+		}
+	}
+	
+	// Handle existing hard-coded commands
 	if (commandName === 'register') {
 		// Check if user has admin permissions
 		if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
@@ -498,10 +648,10 @@ client.on(Events.InteractionCreate, async interaction => {
 # DnD Scribe Setup Complete
 
 - Transcriptions are stored locally and in memory for summary generation
-- Use \`/startsession\` to start a new DnD session
+- Use \`/session start\` - Start a new D&D session with specified campaign name and language
 - Use \`/summary\` to get a full summary of the session
 - Use \`/interval\` to change how often automatic summaries are generated
-- Use \`/endsession\` to end the current session
+- Use \`/session end\` to end the current session and generate a final summary
 `;
 				
 				await interaction.editReply(disclaimer);
@@ -539,20 +689,39 @@ client.on(Events.InteractionCreate, async interaction => {
 
 This bot transcribes voice conversations and generates summaries for DnD sessions.
 
-**Setup:**
-- Use \`/register\` to set up the bot on your server
-- Select a voice channel for the bot to listen to
-- Optionally select a text channel for summaries
+## Getting Started
+1. Use \`/register\` to set up the bot on your server
+2. Select a voice channel for the bot to listen to
+3. Optionally select a text channel for summaries
+4. Use \`/session start\` to begin a new session
 
-**Commands:**
-- \`/startsession\` - Start the DnD session and join the voice channel
-- \`/endsession\` - End the current session and leave the voice channel
-- \`/summary\` - Get a complete summary of the current session
-- \`/interval [minutes]\` - Set how often automatic summaries are generated
-- \`/unregister\` - Completely remove the bot from your server
+## Command Reference
 
-**How it works:**
+**Setup & Configuration**
+• \`/register\` - Set up a voice channel for transcription and an optional text channel for summaries
+• \`/unregister\` - Completely remove the bot from your server
+• \`/interval\` - Set how often automatic summaries are generated (in minutes)
+
+**Session Management**
+• \`/session start\` - Start a new D&D session with specified campaign name and language
+• \`/session pause\` - Temporarily pause the current recording
+• \`/session resume\` - Resume a paused session
+• \`/session status\` - Check the current session status and details
+• \`/session highlight\` - Add an important moment to the current session
+• \`/session translate\` - Translate the session to another language
+• \`/session end\` - End the current session and generate a final summary
+• \`/startsession\` - ⚠️ DEPRECATED - Use \`/session start\` instead
+• \`/endsession\` - End the current session and leave the voice channel
+
+**Campaign Management**
+• \`/namecampaign\` - Set the name of your campaign and designate the DM
+• \`/deletecampaign\` - Remove campaign information
+• \`/summary\` - Get a complete summary of the current session
+
+## How it works
 The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time.
+Transcriptions are stored securely and used to generate summaries of your D&D sessions.
+You can access your session summaries through the bot or via the web interface.
 `;
 		
 		await interaction.reply(helpMessage);
@@ -566,27 +735,38 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			});
 		}
 		
-		const summary = await generateSummary(guildId);
-		if (summary.text.trim()) {
-			// Split the summary into Discord-friendly chunks
-			const chunks = splitSummaryForDiscord(
-				summary.text,
-				summary.metadata.campaignName,
-				summary.metadata.sessionDuration
-			);
-			
-			// Send each chunk as a separate message
-			for (let i = 0; i < chunks.length; i++) {
-				if (i === 0) {
-					// First message can be a reply
-					await interaction.reply(chunks[i]);
-				} else {
-					// Subsequent messages need to be sent to the channel
-					await interaction.channel.send(chunks[i]);
+		try {
+			const summary = await generateSummary(activeRecordings, users, guildId);
+			if (summary.text.trim()) {
+				// Split the summary into Discord-friendly chunks
+				const chunks = splitSummaryForDiscord(
+					summary.text,
+					summary.metadata.campaignName,
+					summary.metadata.sessionDuration
+				);
+				
+				// Send each chunk as a separate message
+				for (let i = 0; i < chunks.length; i++) {
+					if (i === 0) {
+						// First message can be a reply
+						await interaction.reply(chunks[i]);
+					} else {
+						// Subsequent messages need to be sent to the channel
+						await interaction.channel.send(chunks[i]);
+					}
 				}
+			} else {
+				await interaction.reply({ 
+					content: 'No transcriptions available yet. Start talking in a voice channel to generate content.', 
+					ephemeral: true 
+				});
 			}
-		} else {
-			await interaction.reply('No transcriptions available yet.');
+		} catch (error) {
+			console.error('Error generating summary:', error);
+			await interaction.reply({ 
+				content: 'Failed to generate summary. Please try again later or contact support if the issue persists.', 
+				ephemeral: true 
+			});
 		}
 	}
 	else if (commandName === 'interval') {
@@ -611,142 +791,6 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			await interaction.reply(`Summary interval set to ${minutes} minutes.`);
 		} else {
 			await interaction.reply('Please provide a valid interval in minutes.');
-		}
-	}
-	else if (commandName === 'startsession') {
-		try {
-			// Get the guild configuration from the database
-			const guildConfig = await getGuildConfig(interaction.guildId);
-			
-			if (!guildConfig) {
-				return interaction.reply({ 
-					content: 'This server has not been registered yet. Use `/register` first to set up the bot.', 
-					ephemeral: true 
-				});
-			}
-			
-			// Check if a session is already active
-			if (activeConnections.has(interaction.guildId)) {
-				return interaction.reply({ 
-					content: 'A session is already active. Use `/endsession` first to end the current session.', 
-					ephemeral: true 
-				});
-			}
-			
-			// Connect to the voice channel
-			const success = await setupVoiceConnection(interaction.guildId, guildConfig.voiceChannelId);
-			
-			if (success) {
-				// Find the voice channel
-				const guild = client.guilds.cache.get(interaction.guildId);
-				const voiceChannel = guild.channels.cache.get(guildConfig.voiceChannelId);
-				
-				await interaction.reply(`DnD session started in <#${voiceChannel.id}>. Voice transcription is now active. Use \`/endsession\` when you're done.`);
-			} else {
-				await interaction.reply({ 
-					content: 'Failed to connect to the voice channel. Please check permissions and try again.', 
-					ephemeral: true 
-				});
-			}
-		} catch (error) {
-			console.error('Error starting session:', error);
-			await interaction.reply({ 
-				content: 'An error occurred while starting the session. Please try again later.', 
-				ephemeral: true 
-			});
-		}
-	}
-	else if (commandName === 'endsession') {
-		// Check if user has admin permissions
-		if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
-			return interaction.reply({ 
-				content: 'You need administrator permissions to end the session.', 
-				ephemeral: true 
-			});
-		}
-		
-		try {
-			// Check if there's an active session
-			if (!activeConnections.has(interaction.guildId)) {
-				return interaction.reply({ 
-					content: 'No active session found. Use `/startsession` to start a new session.', 
-					ephemeral: true 
-				});
-			}
-
-			// Defer the reply immediately to prevent timeout
-			await interaction.deferReply({ ephemeral: true });
-
-			// Get the text channel for posting summaries
-			const guildConfig = await getGuildConfig(interaction.guildId);
-			const textChannel = guildConfig?.textChannelId ? 
-				client.channels.cache.get(guildConfig.textChannelId) : 
-				interaction.channel;
-
-			// Generate final summary before closing
-			const recordingState = activeRecordings.get(interaction.guildId);
-			let summaryText = 'Session has been ended. Voice recording and transcription have stopped.';
-			
-			if (recordingState) {
-				try {
-					const summary = await generateSummary(activeRecordings, users, interaction.guildId);
-					
-					if (summary.text.trim()) {
-						// Split the summary into Discord-friendly chunks
-						const chunks = splitSummaryForDiscord(
-							summary.text,
-							summary.metadata.campaignName,
-							summary.metadata.sessionDuration
-						);
-						
-						// Send each chunk as a separate message to the text channel
-						for (const chunk of chunks) {
-							await textChannel.send(chunk);
-						}
-						
-						// Send cliff notes if available
-						if (summary.cliffNotes) {
-							await textChannel.send('**Cliff Notes:**\n' + summary.cliffNotes);
-						}
-					}
-				} catch (summaryError) {
-					console.error('Error generating final summary:', summaryError);
-					await textChannel.send('An error occurred while generating the final summary. The session has been ended, but the summary may be incomplete.');
-				}
-			}
-			
-			// Close voice connection if active
-			const connection = activeConnections.get(interaction.guildId);
-			if (connection) {
-				connection.destroy();
-				activeConnections.delete(interaction.guildId);
-			}
-			
-			// Clear recording state
-			if (activeRecordings.has(interaction.guildId)) {
-				const recordingState = activeRecordings.get(interaction.guildId);
-				if (recordingState.summaryTimer) {
-					clearInterval(recordingState.summaryTimer);
-				}
-				activeRecordings.delete(interaction.guildId);
-			}
-			
-			// Edit the deferred reply
-			await interaction.editReply(summaryText);
-		} catch (error) {
-			console.error('Error during session end:', error);
-			try {
-				await interaction.editReply({ 
-					content: 'An error occurred during session end. Please check the text channel for the summary.', 
-					ephemeral: true 
-				});
-			} catch (editError) {
-				// If we can't edit the reply, try to send a follow-up
-				await interaction.followUp({ 
-					content: 'An error occurred during session end. Please check the text channel for the summary.', 
-					ephemeral: true 
-				});
-			}
 		}
 	}
 	else if (commandName === 'unregister') {
@@ -797,27 +841,62 @@ The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time
 			});
 		}
 	}
+	// The session command is now handled by commands/session.js
+	else if (commandName === 'startsession') {
+		await interaction.reply({ 
+			content: '⚠️ **DEPRECATED COMMAND** ⚠️\nThis command is deprecated and will be removed in a future update. Please use `/session start` instead which offers improved features and reliability.',
+			ephemeral: true 
+		});
+	}
+	else if (commandName === 'endsession') {
+		await interaction.reply({ 
+			content: '⚠️ **DEPRECATED COMMAND** ⚠️\nThis command is deprecated and will be removed in a future update. Please use `/session end` instead which offers improved features and reliability.',
+			ephemeral: true 
+		});
+	}
 });
 
 // When the bot joins a new guild, send a welcome message
 client.on(Events.GuildCreate, async guild => {
 	try {
-		// Find a suitable channel to send the welcome message
+		// Find the first text channel we can post to
 		const channel = guild.channels.cache.find(channel => 
 			channel.type === ChannelType.GuildText && 
 			channel.permissionsFor(guild.members.me).has(PermissionFlagsBits.SendMessages));
-		
+			
 		if (channel) {
+			// Send welcome message
 			const welcomeMessage = `
-# DnD Scribe Bot
+# Welcome to DnD Scribe!
 
-Thank you for adding me to your server! I can transcribe your DnD sessions and create summaries.
+Thank you for adding DnD Scribe to your server. I'm here to transcribe your D&D sessions and create helpful summaries.
 
-To get started:
+## Getting Started
 1. Use \`/register\` to set up which voice channel I should listen to
-2. Use \`/startsession\` to start your DnD session and I'll join the voice channel
+2. Use \`/session start\` to begin a new D&D session
 3. I'll create transcriptions and periodic summaries automatically
-4. When finished, use \`/endsession\` to end the session
+4. Use \`/summary\` anytime to get a complete session summary
+5. When finished, use \`/session end\` to end the session
+
+## Available Commands
+• \`/register\` - Set up a voice channel for transcription
+• \`/help\` - Display this help information
+• \`/unregister\` - Remove the bot from your server
+
+**Session Management**
+• \`/session start\` - Start a new D&D session with campaign name
+• \`/session pause\` - Temporarily pause recording
+• \`/session resume\` - Resume a paused session
+• \`/session status\` - Check the current session status
+• \`/session highlight\` - Add an important moment to the session
+• \`/session translate\` - Translate the session to another language
+• \`/session end\` - End the current session
+
+**Campaign Management**
+• \`/namecampaign\` - Set the name of your campaign and DM
+• \`/deletecampaign\` - Remove campaign information
+• \`/summary\` - Get a complete summary of the current session
+• \`/interval\` - Set how often automatic summaries are generated
 
 For more information, use \`/help\`
 `;
@@ -828,5 +907,8 @@ For more information, use \`/help\`
 		console.error(`Error sending welcome message to guild ${guild.id}:`, error);
 	}
 });
+
+// Export client, setupVoiceConnection, and maps for use in other modules
+export { client, setupVoiceConnection, activeConnections, activeRecordings, users };
 
 client.login(token);

@@ -1,182 +1,66 @@
 {
   "campaigns": [
     {
-      "_id": "67f582fdea61b99b7e74dd05",
+      "_id": "67f6442525b0ea6b8b79bc3f",
       "guildId": "519344197074026526",
       "name": "Curse of Strahd",
-      "dmUserId": "1337",
-      "createdAt": "2025-04-08T20:11:38.361Z",
-      "updatedAt": "2025-04-08T20:11:38.361Z"
-    },
-    {
-      "_id": "67f58413ea61b99b7e74dd08",
-      "guildId": "121249992596914176",
-      "name": "Curse of Strahd",
-      "dmUserId": "1337",
-      "createdAt": "2025-04-08T20:16:16.666Z",
-      "updatedAt": "2025-04-08T20:16:16.667Z"
+      "dmUserId": "125661528547524608",
+      "createdAt": "2025-04-09T09:55:49.694Z",
+      "updatedAt": "2025-04-09T09:55:49.694Z"
     }
   ],
   "summaries": [
     {
-      "_id": "67f594e2bd7ad0a313d8d934",
+      "_id": "67f6442525b0ea6b8b79bc45",
       "guildId": "519344197074026526",
-      "campaignId": "67f582fdea61b99b7e74dd05",
+      "campaignId": null,
+      "sessionId": "67f6442525b0ea6b8b79bc41",
       "sessionNumber": 1,
-      "sessionStart": "2025-04-08T20:28:01.594Z",
-      "sessionEnd": "2025-04-08T21:28:02.056Z",
+      "sessionStart": "2025-04-09T08:55:49.653Z",
+      "sessionEnd": "2025-04-09T09:55:49.864Z",
       "participants": [
         {
-          "userId": "1337",
+          "userId": "125661528547524608",
           "username": "Ozzy",
           "isDM": true,
-          "_id": "67f594e2bd7ad0a313d8d935"
+          "_id": "67f6442525b0ea6b8b79bc46"
         },
         {
           "userId": "user2",
           "username": "f00d",
           "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d936"
+          "_id": "67f6442525b0ea6b8b79bc47"
         },
         {
           "userId": "user3",
           "username": "Illmuri",
           "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d937"
+          "_id": "67f6442525b0ea6b8b79bc48"
         },
         {
           "userId": "user4",
           "username": "Smokey",
           "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d938"
+          "_id": "67f6442525b0ea6b8b79bc49"
         }
       ],
-      "createdAt": "2025-04-08T21:28:02.059Z",
+      "createdAt": "2025-04-09T09:55:49.864Z",
       "encryptedSummary": {
-        "iv": "I1rYdzsZsB3O2Wr8odD6KQ==",
-        "authTag": "hXR0M8TZ/b471mjFIPCRew==",
-        "encryptedData": "zQvw3mQrF1saTHoBK4yj5iNX0KpGicOu8upVFSowLGJwfTBrq1F4t+S37WyrCFPfsPY0QF1MjXIs4k19KcxZJ3lb74KcEWN3miS1..."
+        "iv": "e7hZj9zi9SgyeGoi0/9QwA==",
+        "authTag": "8gHS1mIReTW/oVMyQkT5Fg==",
+        "encryptedData": "dioiwol0pjyiL/QWB3uteFIgXeY/6opMeOQh1Xn96cnbOFX/iSVt6tPdmIT81OhUvprCuK5xP/Of2LGAIThDibqd88mzZ/GiOZBL..."
       }
-    },
+    }
+  ],
+  "sessions": [
     {
-      "_id": "67f594e2bd7ad0a313d8d941",
+      "_id": "67f6442525b0ea6b8b79bc41",
       "guildId": "519344197074026526",
-      "campaignId": "67f582fdea61b99b7e74dd05",
-      "sessionNumber": 2,
-      "sessionStart": "2025-04-08T20:28:02.118Z",
-      "sessionEnd": "2025-04-08T21:28:02.193Z",
-      "participants": [
-        {
-          "userId": "1337",
-          "username": "Ozzy",
-          "isDM": true,
-          "_id": "67f594e2bd7ad0a313d8d942"
-        },
-        {
-          "userId": "user2",
-          "username": "f00d",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d943"
-        },
-        {
-          "userId": "user3",
-          "username": "Illmuri",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d944"
-        },
-        {
-          "userId": "user4",
-          "username": "Smokey",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d945"
-        }
-      ],
-      "createdAt": "2025-04-08T21:28:02.193Z",
-      "encryptedSummary": {
-        "iv": "5QFrN9LHwWVuIEtsVBTnDg==",
-        "authTag": "J87scw451IdGYNwB07GeFg==",
-        "encryptedData": "I5yzecQayRxApjjgKEXx0jqD8kPnAJ46CzfY58HnMUMusbHpTUBuknnpIiQ8IYm4RfueqWaXEQFvaRvr916YrMNJR3lPYNwn4HkW..."
-      }
-    },
-    {
-      "_id": "67f594e2bd7ad0a313d8d94d",
-      "guildId": "519344197074026526",
-      "campaignId": "67f582fdea61b99b7e74dd05",
-      "sessionNumber": 3,
-      "sessionStart": "2025-04-08T20:28:02.243Z",
-      "sessionEnd": "2025-04-08T21:28:02.321Z",
-      "participants": [
-        {
-          "userId": "1337",
-          "username": "Ozzy",
-          "isDM": true,
-          "_id": "67f594e2bd7ad0a313d8d94e"
-        },
-        {
-          "userId": "user2",
-          "username": "f00d",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d94f"
-        },
-        {
-          "userId": "user3",
-          "username": "Illmuri",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d950"
-        },
-        {
-          "userId": "user4",
-          "username": "Smokey",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d951"
-        }
-      ],
-      "createdAt": "2025-04-08T21:28:02.321Z",
-      "encryptedSummary": {
-        "iv": "nUkXWemnBlXZ1LxzjgO4Qg==",
-        "authTag": "xsKJhELUMkKTZPT3wyOEUA==",
-        "encryptedData": "lzdFF4TrdOV1X5+AmQlot8qoq7GXAfNtVsSZykknlss9vx6MrWZPA2y4vi6oo41d8uyyYsucSzBPg9wwCCdJW9kquumZW4Ma500h..."
-      }
-    },
-    {
-      "_id": "67f594e2bd7ad0a313d8d959",
-      "guildId": "519344197074026526",
-      "campaignId": "67f582fdea61b99b7e74dd05",
-      "sessionNumber": 4,
-      "sessionStart": "2025-04-08T20:28:02.372Z",
-      "sessionEnd": "2025-04-08T21:28:02.449Z",
-      "participants": [
-        {
-          "userId": "1337",
-          "username": "Ozzy",
-          "isDM": true,
-          "_id": "67f594e2bd7ad0a313d8d95a"
-        },
-        {
-          "userId": "user2",
-          "username": "f00d",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d95b"
-        },
-        {
-          "userId": "user3",
-          "username": "Illmuri",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d95c"
-        },
-        {
-          "userId": "user4",
-          "username": "Smokey",
-          "isDM": false,
-          "_id": "67f594e2bd7ad0a313d8d95d"
-        }
-      ],
-      "createdAt": "2025-04-08T21:28:02.449Z",
-      "encryptedSummary": {
-        "iv": "1zXYSqXQY8XVQ4srixHJrw==",
-        "authTag": "Ds0JGcmiqnwH4aALAQFcqg==",
-        "encryptedData": "Yyvn7m9LrUK37cGnprRDYk0PyxO/mzTAM9rWlNko5oI9/5tC/0LhIDDFNjR/lfSYLiqx/ksMms0vlQdFMckQkPFuSEbOPMN/NjUN..."
-      }
+      "campaignName": "Curse of Strahd",
+      "language": "en",
+      "status": "active",
+      "startTime": "2025-04-09T09:55:49.733Z",
+      "createdAt": "2025-04-09T09:55:49.734Z"
     }
   ]
 }

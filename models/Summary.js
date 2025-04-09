@@ -10,7 +10,11 @@ const summarySchema = new mongoose.Schema({
   campaignId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Campaign',
-    required: true,
+    index: true
+  },
+  sessionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'SessionState',
     index: true
   },
   sessionNumber: {

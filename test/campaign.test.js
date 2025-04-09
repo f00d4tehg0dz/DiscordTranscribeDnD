@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { connectDB } from '../utility/database.js';
 import mongoose from 'mongoose';
 import Campaign from '../models/Campaign.js';
+import { SessionState } from '../models/SessionState.js';
 import fs from 'fs';
 import path from 'path';
 import Summary from '../models/Summary.js';
@@ -48,14 +49,16 @@ Next Session Hooks:
   return Promise.reject(new Error('Unexpected fetch call'));
 });
 
+
 describe('Campaign Tests', () => {
     const TEST_GUILD_ID = '519344197074026526';
     const TEST_CAMPAIGN_NAME = 'Curse of Strahd';
-    const TEST_DM_ID = '1337';
+    const TEST_DM_ID = '125661528547524608';
     
     let mockActiveRecordings;
     let mockUsers;
     let connection;
+    let testSession;
 
     beforeAll(async () => {
         // Connect to the database
@@ -118,9 +121,29 @@ describe('Campaign Tests', () => {
 
         // Clear database before each test
         await Promise.all([
-            // Campaign.deleteMany({}),
-            // Summary.deleteMany({})
+            Campaign.deleteMany({}),
+            Summary.deleteMany({}),
+            SessionState.deleteMany({})
         ]);
+        
+        // Create a test campaign
+        const testCampaign = new Campaign({
+            guildId: TEST_GUILD_ID,
+            name: TEST_CAMPAIGN_NAME,
+            dmUserId: TEST_DM_ID
+        });
+        await testCampaign.save();
+        
+        // Create a test session for some tests
+        const session = new SessionState({
+            guildId: TEST_GUILD_ID,
+            campaignName: TEST_CAMPAIGN_NAME,
+            language: 'en',
+            startTime: new Date(),
+            status: 'active',
+            dmUserId: TEST_DM_ID
+        });
+        await session.save();
     });
 
     test('Campaign name is included in summary', async () => {
@@ -154,13 +177,38 @@ describe('Campaign Tests', () => {
         expect(text).toContain("You must be careful");
     });
 
+    test('Summary is linked to existing session', async () => {
+        const generateSummary = await getGenerateSummary();
+        await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
+        
+        const storedSummary = await Summary.findOne({ guildId: TEST_GUILD_ID });
+        expect(storedSummary.sessionId).toBeTruthy();
+        expect(storedSummary.sessionId.toString()).toBe(testSession._id.toString());
+    });
+    
+    test('Summary links to campaign when no session exists', async () => {
+        // Remove the test session
+        await SessionState.deleteMany({});
+        
+        const generateSummary = await getGenerateSummary();
+        await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID, TEST_CAMPAIGN_NAME);
+        
+        const storedSummary = await Summary.findOne({ guildId: TEST_GUILD_ID }).populate('campaignId');
+        const campaign = await Campaign.findOne({ guildId: TEST_GUILD_ID });
+        
+        expect(storedSummary.campaignId).toBeTruthy();
+        expect(campaign).toBeTruthy();
+        expect(campaign.name).toBe(TEST_CAMPAIGN_NAME);
+    });
+
     test('Output MongoDB entries to file', async () => {
         const generateSummary = await getGenerateSummary();
         await generateSummary(mockActiveRecordings, mockUsers, TEST_GUILD_ID);
 
         // Get all entries from MongoDB
         const campaigns = await Campaign.find({});
-        const summaries = await mongoose.model('Summary').find({}).populate('campaignId');
+        const summaries = await Summary.find({}).populate(['campaignId', 'sessionId']);
+        const sessions = await SessionState.find({});
 
         // Create output object
         const output = {
@@ -173,13 +221,15 @@ describe('Campaign Tests', () => {
                 updatedAt: campaign.updatedAt
             })),
             summaries: summaries.map(summary => {
-                // Safely handle null campaignId
+                // Safely handle null references
                 const campaignId = summary.campaignId ? summary.campaignId._id.toString() : null;
+                const sessionId = summary.sessionId ? summary.sessionId._id.toString() : null;
                 
                 return {
                     _id: summary._id.toString(),
                     guildId: summary.guildId,
                     campaignId: campaignId,
+                    sessionId: sessionId,
                     sessionNumber: summary.sessionNumber,
                     sessionStart: summary.sessionStart,
                     sessionEnd: summary.sessionEnd,
@@ -191,7 +241,16 @@ describe('Campaign Tests', () => {
                         encryptedData: summary.encryptedSummary.encryptedData.substring(0, 100) + '...' // Truncate for readability
                     }
                 };
-            })
+            }),
+            sessions: sessions.map(session => ({
+                _id: session._id.toString(),
+                guildId: session.guildId,
+                campaignName: session.campaignName,
+                language: session.language,
+                status: session.status,
+                startTime: session.startTime,
+                createdAt: session.createdAt
+            }))
         };
 
         // Write to output.json
@@ -203,7 +262,7 @@ describe('Campaign Tests', () => {
         console.log(JSON.stringify(output, null, 2));
 
         // Verify that we have data
-        expect(campaigns.length).toBeGreaterThan(0);
+        expect(sessions.length).toBeGreaterThan(0);
         expect(summaries.length).toBeGreaterThan(0);
     });
 
@@ -246,4 +305,30 @@ describe('Campaign Tests', () => {
         expect(decryptedCliffNotes.length).toBeGreaterThan(0);
         expect(decryptedCliffNotes).toEqual(cliffNotes);
     }, 10000); // Increase timeout to 10 seconds
+
+    test('Campaign creation and summary generation', async () => {
+        const generateSummary = await getGenerateSummary();
+
+        // Create a campaign with required fields
+        const campaign = await Campaign.create({
+            name: 'Curse of Strahd',
+            guildId: '519344197074026526',
+            dmUserId: '125661528547524608', // Add required dmUserId
+            createdBy: '125661528547524608',
+            description: 'Test campaign for testing'
+        });
+
+        // Generate summary with the campaign
+        const summary = await generateSummary(mockActiveRecordings, mockUsers, '519344197074026526', null, campaign);
+
+        // Verify summary generation and campaign linking
+        expect(summary).toBeTruthy();
+        expect(summary.text).toBeTruthy();
+        expect(summary.cliffNotes).toBeTruthy();
+        
+        // Verify campaign is linked
+        const storedSummary = await Summary.findOne({ guildId: '519344197074026526' });
+        expect(storedSummary.campaignId).toBeTruthy();
+        expect(storedSummary.campaignId.toString()).toBe(campaign._id.toString());
+    });
 }); 

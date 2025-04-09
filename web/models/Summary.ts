@@ -4,6 +4,7 @@ import { encryptSummary, decryptSummary } from '@/lib/encryption';
 interface ISummary {
   guildId: string;
   campaignId?: mongoose.Types.ObjectId;
+  sessionId?: mongoose.Types.ObjectId;
   sessionNumber: number;
   sessionStart: Date;
   sessionEnd: Date;
@@ -44,6 +45,11 @@ const SummarySchema = new mongoose.Schema<ISummary, SummaryModel, ISummaryMethod
   campaignId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Campaign',
+    index: true,
+  },
+  sessionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'SessionState',
     index: true,
   },
   sessionNumber: {
