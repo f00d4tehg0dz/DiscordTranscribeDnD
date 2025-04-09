@@ -1,11 +1,11 @@
 import { SlashCommandBuilder } from 'discord.js';
 
 export const data = new SlashCommandBuilder()
-	.setName('user')
-	.setDescription('Provides information about the user.');
+	.setName('server')
+	.setDescription('Provides information about the server.');
 
 export async function execute(interaction) {
 	await interaction.reply(
-		`This command was run by ${interaction.user.username}, who joined on ${interaction.member.joinedAt}.`,
+		`This server is ${interaction.guild.name} and has ${interaction.guild.memberCount} members.`,
 	);
 }

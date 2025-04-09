@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { connectDB } from '@/lib/mongodb';
 import Summary from '@/models/Summary';
 import Campaign from '@/models/Campaign';
+import { SessionState } from '@/models/SessionState';
 import { authOptions } from '../auth/[...nextauth]/config';
 import { decryptSummary } from '@/lib/encryption';
 
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const guildId = searchParams.get('guildId');
     const campaignId = searchParams.get('campaignId');
+    //const sessionId = searchParams.get('sessionId');
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
 
@@ -53,6 +55,14 @@ export async function GET(request: Request) {
     const campaigns = await Campaign.find({ guildId });
     console.log('Found campaigns:', campaigns.length);
 
+    // Get active sessions for the guild
+    console.log('Fetching active sessions for guild:', guildId);
+    const sessionsActive = await SessionState.find({ 
+      guildId,
+      status: 'active'
+    });
+    console.log('Found active sessions:', sessionsActive.length);
+
     // Build query for summaries
     const query: { guildId: string; campaignId?: string } = { guildId };
     if (campaignId) {
@@ -68,7 +78,8 @@ export async function GET(request: Request) {
       .sort({ sessionNumber: -1 })
       .skip(skip)
       .limit(limit)
-      .populate('campaignId');
+      .populate('campaignId')
+      .populate('sessionId');
     console.log('Found summaries:', summaries.length);
 
     // Decrypt summaries using the model's decrypt method
@@ -104,6 +115,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       summaries: decryptedSummaries,
       campaigns,
+      sessions: sessionsActive,
       pagination: {
         total,
         page,
