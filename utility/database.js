@@ -1,11 +1,19 @@
 import mongoose from 'mongoose';
 import 'dotenv/config';
+import { LRUCache } from 'lru-cache';
 
 // Define the MongoDB connection string from environment variable
 const MONGODB_URI = process.env.MONGODB_URI;
 
 // Cache the connection to prevent multiple connections
 let cachedConnection = null;
+
+// Create a cache for database queries
+const cache = new LRUCache({
+    max: 500, // Maximum number of items
+    ttl: 1000 * 60 * 5, // 5 minutes
+    updateAgeOnGet: true
+});
 
 /**
  * Connect to MongoDB
@@ -17,36 +25,110 @@ export async function connectDB() {
     }
 
     try {
-        const connection = await mongoose.connect(MONGODB_URI, {
-            serverSelectionTimeoutMS: 30000, // 30 seconds
-            socketTimeoutMS: 45000, // 45 seconds
-            connectTimeoutMS: 30000, // 30 seconds
+        const conn = await mongoose.connect(process.env.MONGODB_URI, {
+            useNewUrlParser: true,
+            useUnifiedTopology: true,
             maxPoolSize: 10,
-            minPoolSize: 1,
-            bufferCommands: false // Disable command buffering
+            minPoolSize: 5,
+            serverSelectionTimeoutMS: 5000,
+            socketTimeoutMS: 45000,
+            family: 4
         });
+
+        console.log(`MongoDB Connected: ${conn.connection.host}`);
         
         // Set up error handling
-        connection.connection.on('error', (err) => {
+        conn.connection.on('error', (err) => {
             console.error('MongoDB connection error:', err);
         });
         
-        connection.connection.on('disconnected', () => {
+        conn.connection.on('disconnected', () => {
             console.log('MongoDB disconnected');
             cachedConnection = null;
         });
         
-        connection.connection.on('reconnected', () => {
+        conn.connection.on('reconnected', () => {
             console.log('MongoDB reconnected');
         });
         
-        cachedConnection = connection.connection;
+        cachedConnection = conn.connection;
         return cachedConnection;
-    } catch (err) {
-        console.error('MongoDB connection error:', err);
-        throw err;
+    } catch (error) {
+        console.error(`Error: ${error.message}`);
+        process.exit(1);
     }
 }
+
+// Cached query function
+export async function cachedQuery(model, query, options = {}) {
+    const cacheKey = JSON.stringify({ model: model.modelName, query, options });
+    const cachedResult = cache.get(cacheKey);
+    
+    if (cachedResult) {
+        return cachedResult;
+    }
+
+    const result = await model.find(query, null, options).lean();
+    cache.set(cacheKey, result);
+    return result;
+}
+
+// Optimized findOne with caching
+export async function cachedFindOne(model, query, options = {}) {
+    const cacheKey = JSON.stringify({ model: model.modelName, query, options, type: 'findOne' });
+    const cachedResult = cache.get(cacheKey);
+    
+    if (cachedResult) {
+        return cachedResult;
+    }
+
+    const result = await model.findOne(query, null, options).lean();
+    cache.set(cacheKey, result);
+    return result;
+}
+
+// Clear cache for a specific model
+export function clearModelCache(modelName) {
+    for (const [key, value] of cache.entries()) {
+        if (key.includes(`"model":"${modelName}"`)) {
+            cache.delete(key);
+        }
+    }
+}
+
+// Optimized bulk operations
+export async function bulkWrite(model, operations) {
+    try {
+        return await model.bulkWrite(operations, { ordered: false });
+    } catch (error) {
+        console.error('Bulk write error:', error);
+        throw error;
+    }
+}
+
+// Optimized update with cache invalidation
+export async function updateWithCache(model, query, update, options = {}) {
+    const result = await model.updateOne(query, update, options);
+    clearModelCache(model.modelName);
+    return result;
+}
+
+// Optimized delete with cache invalidation
+export async function deleteWithCache(model, query) {
+    const result = await model.deleteOne(query);
+    clearModelCache(model.modelName);
+    return result;
+}
+
+// Optimized insert with cache invalidation
+export async function insertWithCache(model, doc) {
+    const result = await model.create(doc);
+    clearModelCache(model.modelName);
+    return result;
+}
+
+// Export cache for external access if needed
+export { cache };
 
 // Create Guild schema
 const guildSchema = new mongoose.Schema({
