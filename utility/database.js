@@ -23,6 +23,7 @@ export async function connectDB() {
             connectTimeoutMS: 30000, // 30 seconds
             maxPoolSize: 10,
             minPoolSize: 1,
+            family: 4,
             bufferCommands: false // Disable command buffering
         });
         
