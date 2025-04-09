@@ -364,7 +364,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             }
             
             // Get the last summary for this campaign to determine the next session number
-            const lastSummary = await Summary.findOne({ campaignId: campaignId })
+            const lastSummary = await Summary.findOne({ campaignId })
                 .sort({ sessionNumber: -1 })
                 .select('sessionNumber')
                 .lean();

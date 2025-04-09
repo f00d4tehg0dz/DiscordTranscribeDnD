@@ -52,13 +52,7 @@ export async function GET(request: Request) {
 
     // Get campaigns for the guild
     console.log('Fetching campaigns for guild:', guildId);
-    const sessions = await SessionState.find({ guildId });
-    const campaigns = [...new Set(sessions.map(session => session.campaignName))]
-      .map(name => ({
-        _id: name, // Using campaign name as ID since we're not using the Campaign collection
-        name: name,
-        guildId: guildId
-      }));
+    const campaigns = await Campaign.find({ guildId });
     console.log('Found campaigns:', campaigns.length);
 
     // Get active sessions for the guild
@@ -72,24 +66,7 @@ export async function GET(request: Request) {
     // Build query for summaries
     const query: { guildId: string; campaignId?: string } = { guildId };
     if (campaignId) {
-      // First try to find the campaign by ID
-      const campaign = await Campaign.findOne({ 
-        guildId, 
-        _id: campaignId 
-      });
-      
-      if (!campaign) {
-        // If not found by ID, try to find by name
-        const campaignByName = await Campaign.findOne({ 
-          guildId, 
-          name: campaignId 
-        });
-        if (campaignByName) {
-          query.campaignId = campaignByName._id;
-        }
-      } else {
-        query.campaignId = campaign._id;
-      }
+      query.campaignId = campaignId;
     }
 
     // Calculate pagination
