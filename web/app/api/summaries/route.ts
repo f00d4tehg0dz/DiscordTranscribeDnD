@@ -79,41 +79,32 @@ export async function GET(request: Request) {
       .skip(skip)
       .limit(limit)
       .populate('campaignId')
-      .populate('sessionId');
+      .populate('sessionId')
+      .lean();
     console.log('Found summaries:', summaries.length);
 
-    // Decrypt summaries using the model's decrypt method
-    const decryptedSummaries = summaries.map(summary => {
-      try {
-        console.log('Summary data before decryption:', {
-          iv: summary.encryptedSummary.iv,
-          authTag: summary.encryptedSummary.authTag,
-          encryptedData: summary.encryptedSummary.encryptedData.substring(0, 100) + '...'
-        });
-        const decryptedText = decryptSummary(summary.encryptedSummary);
-        const decryptedCliffNotes = summary.encryptedCliffNotes ? decryptSummary(summary.encryptedCliffNotes) : null;
-        if (!decryptedText) {
-          console.error('Failed to decrypt summary:', summary._id);
-          return null;
-        }
-        return {
-          ...summary.toObject(),
-          summary: decryptedText,
-          cliffNotes: decryptedCliffNotes
-        };
-      } catch (error) {
-        console.error('Error decrypting summary:', error);
-        console.error('Summary data:', summary.toObject());
-        return null;
-      }
-    }).filter(Boolean);
+    // Decrypt and format summaries
+    const formattedSummaries = summaries.map(summary => {
+      const decryptedSummary = decryptSummary(summary.encryptedSummary);
+      const decryptedCliffNotes = summary.encryptedCliffNotes ? decryptSummary(summary.encryptedCliffNotes) : null;
+      
+      return {
+        ...summary,
+        summary: decryptedSummary,
+        cliffNotes: decryptedCliffNotes,
+        participants: summary.participants.map((participant: { userId: string; username: string; isDM: boolean }) => ({
+          ...participant,
+          username: participant.username || `User-${participant.userId.substring(0, 6)}`
+        }))
+      };
+    });
 
     // Get total count for pagination
     const total = await Summary.countDocuments(query);
     console.log('Total summaries:', total);
 
     return NextResponse.json({
-      summaries: decryptedSummaries,
+      summaries: formattedSummaries,
       campaigns,
       sessions: sessionsActive,
       pagination: {
