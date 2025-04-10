@@ -2,7 +2,7 @@
 export function getUsernameColor(username: string, isDM: boolean = false): string {
   if (isDM) {
     // Return a distinct purple color for DMs
-    return 'hsl(240, 90%, 70%)';
+    return '#8b5cf6'; // Using a fixed purple color for DMs
   }
 
   // Create a simple hash of the username
@@ -11,32 +11,50 @@ export function getUsernameColor(username: string, isDM: boolean = false): strin
     hash = username.charCodeAt(i) + ((hash << 5) - hash);
   }
 
-  // Convert hash to a color
-  const hue = hash % 360; // Use the full color spectrum
-  const saturation = 80 + (hash % 20); // 80-100% saturation
-  const lightness = 60 + (hash % 10); // 60-70% lightness
+  // Convert hash to a color using a predefined palette of visible colors
+  const colors = [
+    '#3b82f6', // blue
+    '#10b981', // green
+    '#f59e0b', // amber
+    '#ef4444', // red
+    '#ec4899', // pink
+    '#14b8a6', // teal
+    '#f97316', // orange
+    '#06b6d4', // cyan
+    '#a855f7', // violet
+  ];
 
-  return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+  return colors[Math.abs(hash) % colors.length];
 }
 
 // Function to format text with username colors
-export function formatTextWithUsernameColors(text: string, participants: Array<{username: string, isDM: boolean}>): string {
+export function formatTextWithUsernameColors(text: string | undefined | null, participants: Array<{username: string, isDM: boolean}>): string {
+  // Return empty string if text is undefined or null
+  if (!text) {
+    return '';
+  }
+  
   let formattedText = text;
   
-  // Create a map of username to color
-  const usernameColors = participants.reduce((acc, participant) => {
-    acc[participant.username] = getUsernameColor(participant.username, participant.isDM);
-    return acc;
-  }, {} as Record<string, string>);
-
-  // First, replace usernames with colored spans
-  participants.forEach(participant => {
-    const color = usernameColors[participant.username];
-    // Match the username and (DM) if present
-    const regex = new RegExp(`\\*\\*${participant.username}(?: \\(DM\\))?\\*\\*`, 'g');
+  // First handle DMs with their specific color
+  const dmParticipants = participants.filter(p => p.isDM);
+  dmParticipants.forEach(participant => {
+    const color = getUsernameColor(participant.username, true);
+    const regex = new RegExp(`\\*\\*${participant.username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(DM\\)\\*\\*`, 'g');
     formattedText = formattedText.replace(
       regex,
-      `<span style="color: ${color}; font-weight: bold;">${participant.username}${participant.isDM ? ' (DM)' : ''}</span>`
+      `<span style="color: ${color}; font-weight: bold;">${participant.username} (DM)</span>`
+    );
+  });
+
+  // Then handle regular users
+  const regularParticipants = participants.filter(p => !p.isDM);
+  regularParticipants.forEach(participant => {
+    const color = getUsernameColor(participant.username, false);
+    const regex = new RegExp(`\\*\\*${participant.username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\*\\*`, 'g');
+    formattedText = formattedText.replace(
+      regex,
+      `<span style="color: ${color}; font-weight: bold;">${participant.username}</span>`
     );
   });
 

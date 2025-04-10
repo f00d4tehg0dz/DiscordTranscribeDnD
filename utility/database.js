@@ -1,5 +1,30 @@
 import mongoose from 'mongoose';
+import LRUCache from 'lru-cache';
 import 'dotenv/config';
+
+// Create a cache for session states
+const sessionCache = new LRUCache({
+    max: 100, // Maximum number of items to store
+    ttl: 1000 * 60 * 5, // 5 minutes TTL
+    updateAgeOnGet: true, // Update the age of an item when it is retrieved
+    updateAgeOnHas: true // Update the age of an item when it is checked for existence
+});
+
+// Create a cache for summaries
+const summaryCache = new LRUCache({
+    max: 200, // Maximum number of items to store
+    ttl: 1000 * 60 * 10, // 10 minutes TTL
+    updateAgeOnGet: true,
+    updateAgeOnHas: true
+});
+
+// Create a cache for campaigns
+const campaignCache = new LRUCache({
+    max: 50, // Maximum number of items to store
+    ttl: 1000 * 60 * 15, // 15 minutes TTL
+    updateAgeOnGet: true,
+    updateAgeOnHas: true
+});
 
 // Define the MongoDB connection string from environment variable
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -217,4 +242,79 @@ export async function removeCampaignInfo(guildId) {
         console.error('Error removing campaign info:', error);
         throw error;
     }
+}
+
+// Add new functions for session caching
+export async function getCachedSession(guildId) {
+    const cacheKey = `session:${guildId}`;
+    let session = sessionCache.get(cacheKey);
+    
+    if (!session) {
+        session = await SessionState.findOne({ guildId, status: { $in: ['active', 'paused'] } });
+        if (session) {
+            sessionCache.set(cacheKey, session);
+        }
+    }
+    
+    return session;
+}
+
+export async function getCachedSummaries(guildId, campaignId = null, page = 1, limit = 10) {
+    const cacheKey = `summaries:${guildId}:${campaignId || 'all'}:${page}:${limit}`;
+    let summaries = summaryCache.get(cacheKey);
+    
+    if (!summaries) {
+        const query = { guildId };
+        if (campaignId) {
+            query.campaignId = campaignId;
+        }
+        
+        summaries = await Summary.find(query)
+            .sort({ sessionNumber: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .populate('campaignId')
+            .populate('sessionId');
+            
+        if (summaries.length > 0) {
+            summaryCache.set(cacheKey, summaries);
+        }
+    }
+    
+    return summaries;
+}
+
+export async function getCachedCampaign(guildId, campaignName) {
+    const cacheKey = `campaign:${guildId}:${campaignName}`;
+    let campaign = campaignCache.get(cacheKey);
+    
+    if (!campaign) {
+        campaign = await Campaign.findOne({ guildId, name: campaignName });
+        if (campaign) {
+            campaignCache.set(cacheKey, campaign);
+        }
+    }
+    
+    return campaign;
+}
+
+// Add cache invalidation functions
+export function invalidateSessionCache(guildId) {
+    const cacheKey = `session:${guildId}`;
+    sessionCache.delete(cacheKey);
+}
+
+export function invalidateSummariesCache(guildId, campaignId = null) {
+    // Delete all summary cache entries for this guild
+    const pattern = new RegExp(`^summaries:${guildId}:${campaignId ? campaignId : '.*'}:.*`);
+    for (const key of summaryCache.keys()) {
+        if (pattern.test(key)) {
+            summaryCache.delete(key);
+        }
+    }
+}
+
+export function invalidateCampaignCache(guildId, campaignName) {
+    const cacheKey = `campaign:${guildId}:${campaignName}`;
+    campaignCache.delete(cacheKey);
 } 

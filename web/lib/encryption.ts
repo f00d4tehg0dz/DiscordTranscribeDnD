@@ -75,10 +75,60 @@ export function testEncryptionKey(): boolean {
 }
 
 // Format summary text for display
-export function formatSummaryText(text: string): string {
-  return text
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Bold
-    .replace(/\*(.*?)\*/g, '<em>$1</em>') // Italic
-    .replace(/\n\n/g, '<br><br>') // Double newlines
-    .replace(/\n/g, '<br>'); // Single newlines
+export function formatSummaryText(text: string, participants: Array<{username: string, isDM: boolean}> = []): string {
+  let formattedText = text;
+  
+  // Create a map of username to color
+  const usernameColors = participants.reduce((acc, participant) => {
+    acc[participant.username] = getUsernameColor(participant.username, participant.isDM);
+    return acc;
+  }, {} as Record<string, string>);
+
+  // First, replace DM usernames with colored spans
+  formattedText = formattedText.replace(
+    /\*\*(.*?) \(DM\)\*\*/g,
+    (match, username) => {
+      const color = usernameColors[username] || 'hsl(240, 90%, 70%)'; // Default purple for DM
+      return `<span style="color: ${color}; font-weight: bold;">${username} (DM)</span>`;
+    }
+  );
+
+  // Then replace regular usernames with colored spans
+  formattedText = formattedText.replace(
+    /\*\*(.*?)\*\*/g,
+    (match, username) => {
+      const color = usernameColors[username] || 'hsl(200, 90%, 70%)'; // Default blue for regular users
+      return `<span style="color: ${color}; font-weight: bold;">${username}</span>`;
+    }
+  );
+
+  // Handle italics
+  formattedText = formattedText.replace(/\*(.*?)\*/g, '<em>$1</em>');
+
+  // Handle newlines
+  formattedText = formattedText.replace(/\n\n/g, '<br><br>');
+  formattedText = formattedText.replace(/\n/g, '<br>');
+
+  return formattedText;
+}
+
+// Function to generate a consistent color for a username
+function getUsernameColor(username: string, isDM: boolean = false): string {
+  if (isDM) {
+    // Return a distinct purple color for DMs
+    return 'hsl(240, 90%, 70%)';
+  }
+
+  // Create a simple hash of the username
+  let hash = 0;
+  for (let i = 0; i < username.length; i++) {
+    hash = username.charCodeAt(i) + ((hash << 5) - hash);
+  }
+
+  // Convert hash to a color
+  const hue = hash % 360; // Use the full color spectrum
+  const saturation = 80 + (hash % 20); // 80-100% saturation
+  const lightness = 60 + (hash % 10); // 60-70% lightness
+
+  return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
 } 

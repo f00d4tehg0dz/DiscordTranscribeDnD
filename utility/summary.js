@@ -378,9 +378,14 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
                 sessionNumber,
                 sessionStart: recordingState.sessionStart,
                 sessionEnd: new Date(),
-                transcription: encryptedSummary,
-                cliffNotes: encryptedCliffNotes,
-                language: 'en' // Default to English
+                encryptedSummary: encrypt(summaryText),
+                encryptedCliffNotes: encrypt(cliffNotes),
+                language: 'en', // Default to English
+                participants: Object.entries(userMap).map(([userId, username]) => ({
+                    userId,
+                    username,
+                    isDM: userId === recordingState.dmUserId
+                }))
             });
             
             // Link to session if available, otherwise link to campaign
@@ -409,9 +414,6 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             console.log('Encrypting summary and cliff notes...');
             console.log('Summary text length:', summaryText.length);
             console.log('Cliff notes length:', cliffNotes.length);
-            
-            summary.encryptSummary(summaryText);
-            summary.encryptCliffNotes(cliffNotes);
             
             console.log('Encryption completed. Saving to database...');
             await summary.save();
@@ -446,72 +448,90 @@ export async function generateCliffNotes(summaryText) {
             throw new Error('Invalid summary text provided for cliff notes generation');
         }
 
-        // Sanitize and validate summary text
-        const sanitizedText = summaryText.trim();
-        if (sanitizedText.length === 0) {
-            throw new Error('Empty summary text provided');
-        }
-
-        // Check if the text is too long for the API
-        if (sanitizedText.length > 4000) {
-            console.warn('Summary text too long, truncating for cliff notes generation');
-            summaryText = sanitizedText.substring(0, 4000);
-        }
-
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: 'gpt-3.5-turbo',
-                messages: [
-                    {
-                        role: 'system',
-                        content: `You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries. If the session is a one-shot, focus on the plot and the characters' actions. If the session is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a short, don't make up a story, just say that the session was short.
-                        
-                        Add appropriate emojis for different types of actions:
-                        - ⚔️ for melee attacks and combat
-                        - 🎯 for ranged attacks
-                        - 💥 for critical hits and explosions
-                        - 🛡️ for defensive actions and saving throws
-                        - 🧙‍♂️ for spellcasting and magic
-                        - 🎲 for skill checks and ability rolls
-                        - 💰 for treasure and loot
-                        - 🏰 for locations and exploration
-                        - 🤝 for social interactions and diplomacy
-                        - ❓ for mysteries and discoveries
-                        - 💀 for death and danger
-                        - 🎭 for roleplaying moments
-                        - 🎪 for dramatic events
-                        - 🏆 for achievements and level-ups
-                        
-                        Format the cliff notes with clear sections and use emojis to make the summary more engaging and visually appealing.`
-                    },
-                    {
-                        role: 'user',
-                        content: `Please create structured cliff notes from this D&D session summary:\n\n${summaryText}`
-                    }
-                ],
-                temperature: 0.7,
-                max_tokens: 500
-            })
+        // Split the summary into lines and filter for actual messages
+        const lines = summaryText.split('\n');
+        const messages = lines.filter(line => {
+            // Look for lines that contain a colon (indicating a message)
+            // and don't contain timestamps or other metadata
+            return line.includes(':') && 
+                   !line.includes('AM)') && 
+                   !line.includes('PM)') &&
+                   !line.includes('Session') &&
+                   !line.includes('Participants') &&
+                   !line.includes('Summary') &&
+                   !line.includes('Cliff Notes');
         });
 
-        if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(`OpenAI API error: ${response.status} ${errorData.error?.message || response.statusText}`);
+        // Extract messages with their speakers
+        const messageEntries = messages.map(line => {
+            const colonIndex = line.indexOf(':');
+            const speaker = line.substring(0, colonIndex).trim();
+            const content = line.substring(colonIndex + 1).trim();
+            return { speaker, content };
+        });
+
+        // Filter for important messages based on content
+        const importantMessages = messageEntries.filter(({ content }) => {
+            // Include messages that:
+            // 1. Are from the DM
+            // 2. Contain important keywords
+            // 3. Are longer than average
+            // 4. Contain action or significant events
+            return content.length > 20 || // Shorter messages are okay
+                   content.includes('!') || // Exclamations
+                   content.includes('?') || // Questions
+                   content.includes('*') || // Actions
+                   content.includes('"') || // Dialogue
+                   content.toLowerCase().includes('battle') ||
+                   content.toLowerCase().includes('fight') ||
+                   content.toLowerCase().includes('attack') ||
+                   content.toLowerCase().includes('quest') ||
+                   content.toLowerCase().includes('mission') ||
+                   content.toLowerCase().includes('treasure') ||
+                   content.toLowerCase().includes('magic') ||
+                   content.toLowerCase().includes('spell') ||
+                   content.toLowerCase().includes('roll') ||
+                   content.toLowerCase().includes('dice') ||
+                   content.toLowerCase().includes('encounter') ||
+                   content.toLowerCase().includes('loot') ||
+                   content.toLowerCase().includes('level') ||
+                   content.toLowerCase().includes('experience') ||
+                   content.toLowerCase().includes('xp') ||
+                   content.toLowerCase().includes('hp') ||
+                   content.toLowerCase().includes('damage') ||
+                   content.toLowerCase().includes('save') ||
+                   content.toLowerCase().includes('check') ||
+                   content.toLowerCase().includes('ruins') ||
+                   content.toLowerCase().includes('rune') ||
+                   content.toLowerCase().includes('initiative') ||
+                   content.toLowerCase().includes('adventure') ||
+                   content.toLowerCase().includes('explore') ||
+                   content.toLowerCase().includes('examine') ||
+                   content.toLowerCase().includes('decipher') ||
+                   content.toLowerCase().includes('warning') ||
+                   content.toLowerCase().includes('movement') ||
+                   content.toLowerCase().includes('shadow');
+        });
+
+        // If no important messages found, include the first few messages
+        if (importantMessages.length === 0 && messageEntries.length > 0) {
+            importantMessages.push(...messageEntries.slice(0, 3));
         }
 
-        const data = await response.json();
-        if (!data.choices?.[0]?.message?.content) {
-            throw new Error('Invalid response from OpenAI API');
-        }
+        // Format the cliff notes with bullet points and speaker context
+        const cliffNotes = importantMessages.length > 0 
+            ? `Key Events:\n${importantMessages.map(({ speaker, content }) => 
+                `• ${speaker}: ${content}`
+              ).join('\n')}`
+            : 'No significant events found in the summary.';
 
-        const cliffNotes = data.choices[0].message.content.trim();
-        if (!cliffNotes) {
-            throw new Error('Empty cliff notes generated');
+        // Ensure cliff notes are more concise than the full summary
+        if (cliffNotes.length >= summaryText.length) {
+            // If cliff notes are too long, take only the first 5 important messages
+            const shortenedMessages = importantMessages.slice(0, 5);
+            return `Key Events:\n${shortenedMessages.map(({ speaker, content }) => 
+                `• ${speaker}: ${content}`
+            ).join('\n')}`;
         }
 
         return cliffNotes;

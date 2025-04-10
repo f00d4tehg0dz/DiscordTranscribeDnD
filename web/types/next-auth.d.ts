@@ -6,7 +6,6 @@ declare module 'next-auth' {
     guilds?: Array<{
       id: string;
       name: string;
-      icon: string | null;
       owner: boolean;
       permissions: string;
     }>;
@@ -19,7 +18,6 @@ declare module 'next-auth/jwt' {
     guilds?: Array<{
       id: string;
       name: string;
-      icon: string | null;
       owner: boolean;
       permissions: string;
     }>;
@@ -31,7 +29,6 @@ declare module 'next-auth/providers/discord' {
     guilds?: Array<{
       id: string;
       name: string;
-      icon: string | null;
       owner: boolean;
       permissions: string;
     }>;
