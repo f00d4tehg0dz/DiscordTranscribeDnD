@@ -90,12 +90,12 @@ export const authOptions: NextAuthOptions = {
             username: user.name,
             accessToken: account?.access_token,
             refreshToken: account?.refresh_token,
-            tokenExpires: account?.expires_at
+            tokenExpiresAt: account?.expires_at
           });
         } else {
           existingUser.accessToken = account?.access_token;
           existingUser.refreshToken = account?.refresh_token;
-          existingUser.tokenExpires = account?.expires_at;
+          existingUser.tokenExpiresAt = account?.expires_at;
           await existingUser.save();
         }
         
