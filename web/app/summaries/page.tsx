@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import SummaryDisplay from '@/components/SummaryDisplay';
@@ -50,19 +50,7 @@ export default function SummariesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.push('/');
-    }
-  }, [status, router]);
-
-  useEffect(() => {
-    if (session?.guilds?.[0]?.id) {
-      fetchSummaries();
-    }
-  }, [session, selectedCampaign, pagination.page]);
-
-  const fetchSummaries = async () => {
+  const fetchSummaries = useCallback(async () => {
     try {
       setLoading(true);
       const guildId = session?.guilds?.[0]?.id;
@@ -102,7 +90,19 @@ export default function SummariesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [session, selectedCampaign, pagination.page]);
+
+  useEffect(() => {
+    if (session?.guilds?.[0]?.id) {
+      fetchSummaries();
+    }
+  }, [session, selectedCampaign, pagination.page, fetchSummaries]);
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.push('/');
+    }
+  }, [status, router]);
 
   const handleCampaignChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setSelectedCampaign(e.target.value);
@@ -198,7 +198,13 @@ export default function SummariesPage() {
                 {new Date(summary.sessionStart).toLocaleDateString()} - 
                 {new Date(summary.sessionEnd).toLocaleDateString()}
               </p>
-              <SummaryDisplay text={summary.decryptedText || ''} />
+              <SummaryDisplay 
+                text={summary.decryptedText || ''} 
+                participants={summary.participants.map(p => ({
+                  username: p.username,
+                  isDM: p.isDM
+                }))}
+              />
               <div className="mt-4">
                 <h3 className="text-sm font-semibold mb-2">Participants:</h3>
                 <div className="flex flex-wrap gap-2">

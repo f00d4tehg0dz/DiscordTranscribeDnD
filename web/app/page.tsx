@@ -11,6 +11,7 @@ import mongoose from 'mongoose';
 import { cache } from 'react';
 import CampaignSelector from '@/components/CampaignSelector';
 import { Types, Document } from 'mongoose';
+import { Metadata } from 'next';
 
 interface Participant {
   userId: string;
@@ -47,23 +48,6 @@ interface Campaign {
   createdAt: string;
   updatedAt: string;
 }
-
-// interface MongooseSummary extends Document {
-//   _id: Types.ObjectId;
-//   campaignId?: {
-//     _id: Types.ObjectId;
-//     name: string;
-//   } | null;
-//   sessionId?: {
-//     _id: Types.ObjectId;
-//   } | null;
-//   sessionNumber: number;
-//   sessionStart: string;
-//   participants: Participant[];
-//   cliffNotes: string;
-//   summary: string;
-//   __v: number;
-// }
 
 interface MongooseCampaign extends Document {
   _id: Types.ObjectId;
@@ -149,8 +133,18 @@ const getCachedCampaigns = cache(async (guildId: string): Promise<Campaign[]> =>
   });
 });
 
-async function HomeContent({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
+export const metadata: Metadata = {
+  title: 'DnD Scribe',
+  description: 'DnD Scribe is a Discord Bot and Web App that allows you to create and view summaries of your DnD sessions.',
+};
+
+type PageProps = {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+};
+
+async function HomeContent({ searchParams }: PageProps) {
   const session = await getServerSession(authOptions);
+  const resolvedSearchParams = await searchParams;
   
   if (!session) {
     return (
@@ -168,11 +162,10 @@ async function HomeContent({ searchParams }: { searchParams: { [key: string]: st
     );
   }
 
-  // Get search params asynchronously
-  const params = await Promise.resolve(searchParams);
-  const guildId = params.guildId as string;
-  const campaignId = params.campaignId as string;
-  const page = parseInt(params.page as string) || 1;
+  // Get search params
+  const guildId = resolvedSearchParams.guildId as string;
+  const campaignId = resolvedSearchParams.campaignId as string;
+  const page = parseInt(resolvedSearchParams.page as string) || 1;
   const limit = 10;
 
   let summariesData: SummaryData | undefined;
@@ -302,7 +295,7 @@ async function HomeContent({ searchParams }: { searchParams: { [key: string]: st
   );
 }
 
-export default async function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
+export default async function Home({ searchParams }: PageProps) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">Loading...</div>}>
       <HomeContent searchParams={searchParams} />
