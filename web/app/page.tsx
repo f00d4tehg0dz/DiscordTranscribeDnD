@@ -122,35 +122,40 @@ function MainContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] p-8">
+    <div className="min-h-screen bg-[#0a0a0a] py-8 px-4">
+      
       {loading ? (
         <div className="text-white text-center">Loading...</div>
       ) : error ? (
         <div className="text-red-500 text-center">{error}</div>
       ) : (
-        <div>
-          <div className="mb-8">
-            <label className="block text-white font-serif mb-2">Select Your Realm:</label>
+        <div className="max-w-6xl mx-auto">
+           <div className="mb-8 bg-[#1a1a1a] p-6 rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm">
+          <h1 className="text-3xl font-serif text-white mb-6">Dungeons & Dragons Session Summaries</h1>
+          <div className="mb-8 bg-[#1a1a1a] p-6 rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm">
+            <label className="block text-white font-serif mb-4">Select Your Realm:</label>
             <RealmSelector 
               guilds={guilds} 
               selectedGuildId={guildId} 
             />
-          </div>
+          
 
           {guildId && (
             <div>
+              <label className="block text-white font-serif mb-4">Select Your Campaign:</label>
               <CampaignSelector 
                 campaigns={campaigns} 
                 selectedCampaignId={campaignId} 
                 guildId={guildId} 
               />
 
-              {summariesData && (
+ </div>
+  )}    </div>          {summariesData && (
                 <div className="mt-8">
                   <h2 className="text-2xl font-bold text-white mb-4">Session Summaries</h2>
                   <div className="space-y-4">
                     {summariesData.summaries.map((summary) => (
-                      <div key={summary._id} className="bg-gray-800 p-4 rounded-lg">
+                      <div key={summary._id} className="bg-[#1a1a1a] p-6 rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm hover:border-[#8b5cf6]/30 transition-all duration-200">
                         <h3 className="text-xl font-semibold text-white">Session {summary.sessionNumber}</h3>
                         <div className="mt-4">
                           <CliffNotesAccordion 
@@ -170,11 +175,10 @@ function MainContent() {
                     ))}
                   </div>
                 </div>
-              )}
-            </div>
+             
           )}
         </div>
-      )}
+        </div>  )}
     </div>
   );
 }
