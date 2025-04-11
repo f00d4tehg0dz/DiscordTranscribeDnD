@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { connectDB } from '@/lib/mongodb';
-import Summary from '@/models/Summary';
 import Campaign from '@/models/Campaign';
 import { SessionState } from '@/models/SessionState';
 import { authOptions } from '../auth/[...nextauth]/config';
-import { decryptSummary } from '@/lib/encryption';
+import { registerModels } from '@/lib/models';
+import mongoose from 'mongoose';
 
 export async function GET(request: Request) {
   try {
@@ -20,7 +20,6 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const guildId = searchParams.get('guildId');
     const campaignId = searchParams.get('campaignId');
-    //const sessionId = searchParams.get('sessionId');
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
 
@@ -32,6 +31,24 @@ export async function GET(request: Request) {
     const userGuilds = session.guilds || [];
     console.log('User guilds:', userGuilds);
     console.log('Requested guild ID:', guildId);
+    
+    // If guilds are not available yet, try to fetch them
+    if (userGuilds.length === 0 && session.accessToken) {
+      try {
+        const guildsResponse = await fetch('https://discord.com/api/users/@me/guilds', {
+          headers: {
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+        });
+        
+        if (guildsResponse.ok) {
+          const guilds = await guildsResponse.json();
+          userGuilds.push(...guilds);
+        }
+      } catch (error) {
+        console.error('Error fetching guilds:', error);
+      }
+    }
     
     const hasAccess = userGuilds.some(guild => guild.id === guildId);
     console.log('Has access:', hasAccess);
@@ -48,6 +65,7 @@ export async function GET(request: Request) {
 
     console.log('Connecting to MongoDB...');
     await connectDB();
+    await registerModels();
     console.log('Connected to MongoDB');
 
     // Get campaigns for the guild
@@ -64,9 +82,11 @@ export async function GET(request: Request) {
     console.log('Found active sessions:', sessionsActive.length);
 
     // Build query for summaries
-    const query: { guildId: string; campaignId?: string } = { guildId };
-    if (campaignId) {
-      query.campaignId = campaignId;
+    const query: { guildId: string; campaignId?: mongoose.Types.ObjectId } = { guildId };
+    
+    // Only add campaignId to query if it's a valid ObjectId
+    if (campaignId && mongoose.Types.ObjectId.isValid(campaignId)) {
+      query.campaignId = new mongoose.Types.ObjectId(campaignId);
     }
 
     // Calculate pagination
@@ -74,33 +94,39 @@ export async function GET(request: Request) {
 
     // Find summaries for the guild
     console.log('Fetching summaries with query:', query);
-    const summaries = await Summary.find(query)
+    const summaries = await mongoose.models.Summary.find(query)
       .sort({ sessionNumber: -1 })
       .skip(skip)
       .limit(limit)
       .populate('campaignId')
-      .populate('sessionId')
-      .lean();
+      .populate('sessionId');
     console.log('Found summaries:', summaries.length);
 
     // Decrypt and format summaries
-    const formattedSummaries = summaries.map(summary => {
-      const decryptedSummary = decryptSummary(summary.encryptedSummary);
-      const decryptedCliffNotes = summary.encryptedCliffNotes ? decryptSummary(summary.encryptedCliffNotes) : null;
+    const formattedSummaries = summaries.map((summary) => {
+      // Use the virtual getters to get decrypted content
+      const decryptedSummary = summary.summary;
+      const decryptedCliffNotes = summary.cliffNotes;
       
       return {
-        ...summary,
-        summary: decryptedSummary,
-        cliffNotes: decryptedCliffNotes,
-        participants: summary.participants.map((participant: { userId: string; username: string; isDM: boolean }) => ({
-          ...participant,
-          username: participant.username || `User-${participant.userId.substring(0, 6)}`
-        }))
+        _id: summary._id.toString(),
+        campaignId: summary.campaignId ? {
+          _id: summary.campaignId._id.toString(),
+          name: summary.campaignId.name
+        } : null,
+        sessionId: summary.sessionId ? {
+          _id: summary.sessionId._id.toString()
+        } : null,
+        sessionNumber: summary.sessionNumber,
+        sessionStart: summary.sessionStart,
+        participants: summary.participants,
+        cliffNotes: decryptedCliffNotes || '',
+        summary: decryptedSummary || ''
       };
     });
 
     // Get total count for pagination
-    const total = await Summary.countDocuments(query);
+    const total = await mongoose.models.Summary.countDocuments(query);
     console.log('Total summaries:', total);
 
     return NextResponse.json({

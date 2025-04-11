@@ -72,8 +72,11 @@ const encrypt = (text) => {
 const PLAYER_NAME_MAPPINGS = {
     'Risen': 'Rhysand',
     'Alphen': 'Elfin',
-    'Ilmari': 'Illmuri'
-    // Add more mappings as needed
+    'Ilmari': 'Illmuri',
+    'Smokey': 'Smokey',
+    'Ozzy': 'Ozzy',
+    'DM': 'DM',
+    'Ryzen': 'Rhysand'
 };
 
 // Phrases to remove from summaries
@@ -85,7 +88,15 @@ const UNWANTED_PHRASES = [
     '🙏🏼',
     'Use the following format for the transcription, but only when appropriate.',
     'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
-    'This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription.'
+    'This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription.',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate.',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but not when they enhance the emotional context or action.',
+    'Session Summary:',
+    'Participants:',
+    'Summary:',
+    'Cliff Notes:',
+    'AM)',
+    'PM)'
 ];
 
 function cleanSummaryText(text) {
@@ -94,14 +105,20 @@ function cleanSummaryText(text) {
     
     // Remove unwanted phrases
     UNWANTED_PHRASES.forEach(phrase => {
-        cleanedText = cleanedText.replace(phrase, '').trim();
+        cleanedText = cleanedText.replace(new RegExp(phrase, 'gi'), '').trim();
     });
     
     // Replace player names
     Object.entries(PLAYER_NAME_MAPPINGS).forEach(([incorrect, correct]) => {
-        const regex = new RegExp(`\\b${incorrect}\\b`, 'g');
+        const regex = new RegExp(`\\b${incorrect}\\b`, 'gi');
         cleanedText = cleanedText.replace(regex, correct);
     });
+    
+    // Remove multiple consecutive newlines
+    cleanedText = cleanedText.replace(/\n{3,}/g, '\n\n');
+    
+    // Remove leading/trailing whitespace
+    cleanedText = cleanedText.trim();
     
     return cleanedText;
 }
@@ -219,12 +236,8 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
                     const chunk = userTranscriptions.slice(i, i + CHUNK_SIZE);
                     chunk.forEach(t => {
                         if (t && t.text && t.timestamp) {
-                            // Sanitize text and replace player names
-                            let sanitizedText = t.text.trim().replace(/[\x00-\x1F\x7F-\x9F]/g, '');
-                            Object.entries(PLAYER_NAME_MAPPINGS).forEach(([incorrect, correct]) => {
-                                const regex = new RegExp(`\\b${incorrect}\\b`, 'g');
-                                sanitizedText = sanitizedText.replace(regex, correct);
-                            });
+                            // Clean the text before processing
+                            let sanitizedText = cleanSummaryText(t.text);
                             if (sanitizedText.length > 0) {
                                 allTranscriptionsSorted.push({
                                     userId,
