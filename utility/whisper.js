@@ -67,7 +67,7 @@ export async function createWhisperTranscription(filePath, sessionState = null) 
 		formData.append('model', 'whisper-1');
 		// Adding parameters to improve transcription quality for DnD context
 		formData.append('language', sessionState?.language || 'en');
-		formData.append('prompt', `This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription: [Character Name (DISCORD USERNAME)]: [Dialogue]. Use emojis to indicate the tone of the dialogue, but only when appropriate (e.g., 😨 for fear, ⚔️ for combat, 🔮 for magic, etc.). Do not add emojis to every sentence, only when they enhance the emotional context or action.${sessionState ? getCharacterPrompt(sessionState) : ''}`);
+		formData.append('prompt', `This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription: [Character Name (DISCORD USERNAME)]: [Dialogue]. ${sessionState ? getCharacterPrompt(sessionState) : ''}`);
 		
 		// Send request to OpenAI API
 		const response = await axios.post(

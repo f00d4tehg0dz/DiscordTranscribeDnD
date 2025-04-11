@@ -68,30 +68,42 @@ const encrypt = (text) => {
   }
 };
 
-// Determine if we should create a paragraph break between messages
-function shouldBreakParagraph(currentText, previousText) {
-    // If no previous text, no need for break
-    if (!previousText) return false;
+// Player name mappings
+const PLAYER_NAME_MAPPINGS = {
+    'Risen': 'Rhysand',
+    'Alphen': 'Elfin',
+    'Ilmari': 'Illmuri'
+    // Add more mappings as needed
+};
+
+// Phrases to remove from summaries
+const UNWANTED_PHRASES = [
+    'Thank you for listening!',
+    'Thank you for watching!',
+    'Thank you for watching! 🙂',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but only when they enhance the emotional context or action. Thank you for watching!',
+    '🙏🏼',
+    'Use the following format for the transcription, but only when appropriate.',
+    'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
+    'This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription.'
+];
+
+function cleanSummaryText(text) {
+    if (!text) return '';
+    let cleanedText = text;
     
-    // If current text starts with paragraph indicators
-    if (/^(([A-Z][a-z]+ )?[A-Z][a-z]+ says:|"[A-Z]|I |We |The |Then |After |Before |Meanwhile|Suddenly)/i.test(currentText)) {
-        return true;
-    }
+    // Remove unwanted phrases
+    UNWANTED_PHRASES.forEach(phrase => {
+        cleanedText = cleanedText.replace(phrase, '').trim();
+    });
     
-    // If previous text ends with strong punctuation
-    if (/[.!?]\s*$/.test(previousText)) {
-        // If current text starts with capital letter, likely new thought
-        if (/^[A-Z]/.test(currentText)) {
-            return true;
-        }
-    }
+    // Replace player names
+    Object.entries(PLAYER_NAME_MAPPINGS).forEach(([incorrect, correct]) => {
+        const regex = new RegExp(`\\b${incorrect}\\b`, 'g');
+        cleanedText = cleanedText.replace(regex, correct);
+    });
     
-    // If there's a scene transition or character action
-    if (/^\*|^\[.*\]$|^-/.test(currentText)) {
-        return true;
-    }
-    
-    return false;
+    return cleanedText;
 }
 
 /**
@@ -207,8 +219,12 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
                     const chunk = userTranscriptions.slice(i, i + CHUNK_SIZE);
                     chunk.forEach(t => {
                         if (t && t.text && t.timestamp) {
-                            // Sanitize text
-                            const sanitizedText = t.text.trim().replace(/[\x00-\x1F\x7F-\x9F]/g, '');
+                            // Sanitize text and replace player names
+                            let sanitizedText = t.text.trim().replace(/[\x00-\x1F\x7F-\x9F]/g, '');
+                            Object.entries(PLAYER_NAME_MAPPINGS).forEach(([incorrect, correct]) => {
+                                const regex = new RegExp(`\\b${incorrect}\\b`, 'g');
+                                sanitizedText = sanitizedText.replace(regex, correct);
+                            });
                             if (sanitizedText.length > 0) {
                                 allTranscriptionsSorted.push({
                                     userId,
@@ -329,11 +345,18 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             return { text: '', cliffNotes: '' };
         }
 
+        // Clean the summary text
+        const cleanedSummary = cleanSummaryText(summaryText);
+        if (!cleanedSummary) {
+            console.log('Summary is empty after cleaning');
+            return { text: '', cliffNotes: '' };
+        }
+
         // Generate cliff notes
         let cliffNotes;
         try {
             console.log('Generating cliff notes...');
-            cliffNotes = await generateCliffNotes(summaryText);
+            cliffNotes = await generateCliffNotes(cleanedSummary);
             console.log('Cliff notes generated successfully');
         } catch (error) {
             console.error('Failed to generate cliff notes:', error);
@@ -378,7 +401,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
                 sessionNumber,
                 sessionStart: recordingState.sessionStart,
                 sessionEnd: new Date(),
-                encryptedSummary: encrypt(summaryText),
+                encryptedSummary: encrypt(cleanedSummary),
                 encryptedCliffNotes: encrypt(cliffNotes),
                 language: 'en', // Default to English
                 participants: Object.entries(userMap).map(([userId, username]) => ({
@@ -412,7 +435,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             
             // Encrypt and store the summary
             console.log('Encrypting summary and cliff notes...');
-            console.log('Summary text length:', summaryText.length);
+            console.log('Summary text length:', cleanedSummary.length);
             console.log('Cliff notes length:', cliffNotes.length);
             
             console.log('Encryption completed. Saving to database...');
@@ -420,7 +443,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             console.log('Summary and cliff notes saved successfully');
             
             return {
-                text: summaryText,
+                text: cleanedSummary,
                 cliffNotes,
                 campaignId,
                 campaignName,
@@ -448,93 +471,94 @@ export async function generateCliffNotes(summaryText) {
             throw new Error('Invalid summary text provided for cliff notes generation');
         }
 
-        // Split the summary into lines and filter for actual messages
-        const lines = summaryText.split('\n');
-        const messages = lines.filter(line => {
-            // Look for lines that contain a colon (indicating a message)
-            // and don't contain timestamps or other metadata
-            return line.includes(':') && 
-                   !line.includes('AM)') && 
-                   !line.includes('PM)') &&
-                   !line.includes('Session') &&
-                   !line.includes('Participants') &&
-                   !line.includes('Summary') &&
-                   !line.includes('Cliff Notes');
-        });
-
-        // Extract messages with their speakers
-        const messageEntries = messages.map(line => {
-            const colonIndex = line.indexOf(':');
-            const speaker = line.substring(0, colonIndex).trim();
-            const content = line.substring(colonIndex + 1).trim();
-            return { speaker, content };
-        });
-
-        // Filter for important messages based on content
-        const importantMessages = messageEntries.filter(({ content }) => {
-            // Include messages that:
-            // 1. Are from the DM
-            // 2. Contain important keywords
-            // 3. Are longer than average
-            // 4. Contain action or significant events
-            return content.length > 20 || // Shorter messages are okay
-                   content.includes('!') || // Exclamations
-                   content.includes('?') || // Questions
-                   content.includes('*') || // Actions
-                   content.includes('"') || // Dialogue
-                   content.toLowerCase().includes('battle') ||
-                   content.toLowerCase().includes('fight') ||
-                   content.toLowerCase().includes('attack') ||
-                   content.toLowerCase().includes('quest') ||
-                   content.toLowerCase().includes('mission') ||
-                   content.toLowerCase().includes('treasure') ||
-                   content.toLowerCase().includes('magic') ||
-                   content.toLowerCase().includes('spell') ||
-                   content.toLowerCase().includes('roll') ||
-                   content.toLowerCase().includes('dice') ||
-                   content.toLowerCase().includes('encounter') ||
-                   content.toLowerCase().includes('loot') ||
-                   content.toLowerCase().includes('level') ||
-                   content.toLowerCase().includes('experience') ||
-                   content.toLowerCase().includes('xp') ||
-                   content.toLowerCase().includes('hp') ||
-                   content.toLowerCase().includes('damage') ||
-                   content.toLowerCase().includes('save') ||
-                   content.toLowerCase().includes('check') ||
-                   content.toLowerCase().includes('ruins') ||
-                   content.toLowerCase().includes('rune') ||
-                   content.toLowerCase().includes('initiative') ||
-                   content.toLowerCase().includes('adventure') ||
-                   content.toLowerCase().includes('explore') ||
-                   content.toLowerCase().includes('examine') ||
-                   content.toLowerCase().includes('decipher') ||
-                   content.toLowerCase().includes('warning') ||
-                   content.toLowerCase().includes('movement') ||
-                   content.toLowerCase().includes('shadow');
-        });
-
-        // If no important messages found, include the first few messages
-        if (importantMessages.length === 0 && messageEntries.length > 0) {
-            importantMessages.push(...messageEntries.slice(0, 3));
+        // Sanitize and validate summary text
+        const sanitizedText = summaryText.trim();
+        if (sanitizedText.length === 0) {
+            throw new Error('Empty summary text provided');
         }
 
-        // Format the cliff notes with bullet points and speaker context
-        const cliffNotes = importantMessages.length > 0 
-            ? `Key Events:\n${importantMessages.map(({ speaker, content }) => 
-                `• ${speaker}: ${content}`
-              ).join('\n')}`
-            : 'No significant events found in the summary.';
-
-        // Ensure cliff notes are more concise than the full summary
-        if (cliffNotes.length >= summaryText.length) {
-            // If cliff notes are too long, take only the first 5 important messages
-            const shortenedMessages = importantMessages.slice(0, 5);
-            return `Key Events:\n${shortenedMessages.map(({ speaker, content }) => 
-                `• ${speaker}: ${content}`
-            ).join('\n')}`;
+        // Check if the text is too long for the API
+        if (sanitizedText.length > 4000) {
+            console.warn('Summary text too long, truncating for cliff notes generation');
+            summaryText = sanitizedText.substring(0, 4000);
         }
 
-        return cliffNotes;
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: 'gpt-3.5-turbo',
+                messages: [
+                    {
+                        role: 'system',
+                        content: `You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries. If the session is a one-shot, focus on the plot and the characters' actions. If the session is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a short, don't make up a story, just say that the session was short.
+                        
+                        Add appropriate emojis for different types of actions:
+                        - ⚔️ for melee attacks and combat
+                        - 🎯 for ranged attacks
+                        - 💥 for critical hits and explosions
+                        - 🛡️ for defensive actions and saving throws
+                        - 🧙‍♂️ for spellcasting and magic
+                        - 🎲 for skill checks and ability rolls
+                        - 💰 for treasure and loot
+                        - 🏰 for locations and exploration
+                        - 🤝 for social interactions and diplomacy
+                        - ❓ for mysteries and discoveries
+                        - 💀 for death and danger
+                        - 🎭 for roleplaying moments
+                        - 🎪 for dramatic events
+                        - 🏆 for achievements and level-ups
+                        
+                        Format the cliff notes with clear sections and use emojis to make the summary more engaging and visually appealing.
+                        
+                        IMPORTANT: Do not include any phrases like "Thank you for listening" or "Thank you for watching" in your response.`
+                    },
+                    {
+                        role: 'user',
+                        content: `Please create structured cliff notes from this D&D session summary:\n\n${summaryText}`
+                    }
+                ],
+                temperature: 0.7,
+                max_tokens: 500
+            })
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(`OpenAI API error: ${response.status} ${errorData.error?.message || response.statusText}`);
+        }
+
+        const data = await response.json();
+        if (!data.choices?.[0]?.message?.content) {
+            throw new Error('Invalid response from OpenAI API');
+        }
+
+        const cliffNotes = data.choices[0].message.content.trim();
+        if (!cliffNotes) {
+            throw new Error('Empty cliff notes generated');
+        }
+
+        // Double-check for unwanted phrases in the generated cliff notes
+        const UNWANTED_PHRASES = [
+            'Thank you for listening!',
+    'Thank you for watching!',
+    'Thank you for watching! 🙂',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but only when they enhance the emotional context or action. Thank you for watching!',
+    '🙏🏼',
+    'Use the following format for the transcription, but only when appropriate.',
+    'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
+    'This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription.'
+        ];
+
+        let cleanedCliffNotes = cliffNotes;
+        UNWANTED_PHRASES.forEach(phrase => {
+            cleanedCliffNotes = cleanedCliffNotes.replace(phrase, '').trim();
+        });
+
+        return cleanedCliffNotes;
     } catch (error) {
         console.error('Error generating cliff notes:', error);
         throw error;

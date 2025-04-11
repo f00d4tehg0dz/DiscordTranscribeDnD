@@ -640,11 +640,7 @@ client.on(Events.InteractionCreate, async interaction => {
 			// Register guild-specific commands
 			await registerGuildCommands(client.user.id, interaction.guildId);
 			
-			// Connect to the voice channel
-			const success = await setupVoiceConnection(interaction.guildId, voiceChannel.id);
-			
-			if (success) {
-				const disclaimer = `
+			const disclaimer = `
 # DnD Scribe Setup Complete
 
 - Transcriptions are stored locally and in memory for summary generation
@@ -653,13 +649,8 @@ client.on(Events.InteractionCreate, async interaction => {
 - Use \`/interval\` to change how often automatic summaries are generated
 - Use \`/session end\` to end the current session and generate a final summary
 `;
-				
-				await interaction.editReply(disclaimer);
-			} else {
-				await interaction.editReply({ 
-					content: 'Failed to connect to the voice channel. Please check permissions and try again.'
-				});
-			}
+			
+			await interaction.editReply(disclaimer);
 		} catch (error) {
 			console.error('Error during registration:', error);
 			try {
