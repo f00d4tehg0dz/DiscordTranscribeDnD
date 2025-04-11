@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import LRUCache from 'lru-cache';
 import 'dotenv/config';
+import { config } from 'dotenv';
+import path from 'path';
+
+// Load environment variables based on the environment
+if (process.env.NODE_ENV === 'development') {
+    config({ path: path.resolve(process.cwd(), '.env.local') });
+} else {
+    config({ path: path.resolve(process.cwd(), '.env') });
+}
 
 // Create a cache for session states
 const sessionCache = new LRUCache({
@@ -28,6 +37,10 @@ const campaignCache = new LRUCache({
 
 // Define the MongoDB connection string from environment variable
 const MONGODB_URI = process.env.MONGODB_URI;
+
+if (!MONGODB_URI) {
+    throw new Error('MONGODB_URI environment variable is not set');
+}
 
 // Cache the connection to prevent multiple connections
 let cachedConnection = null;

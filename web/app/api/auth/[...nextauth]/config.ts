@@ -43,28 +43,20 @@ export const authOptions: NextAuthOptions = {
   ],
   callbacks: {
     async jwt({ token, account, profile }) {
-      if (account && profile) {
+      if (account) {
         token.accessToken = account.access_token;
         
-        // Fetch guilds data using the access token
+        // Fetch user's guilds using the access token
         try {
-          const response = await fetch('https://discord.com/api/users/@me/guilds', {
+          const guildsResponse = await fetch('https://discord.com/api/users/@me/guilds', {
             headers: {
               Authorization: `Bearer ${account.access_token}`,
             },
           });
           
-          if (response.ok) {
-            const guilds = await response.json();
-            // Store only essential guild data and limit the number of guilds
-            token.guilds = guilds
-              .slice(0, 50) // Limit to 50 guilds
-              .map((guild: { id: string; name: string; owner: boolean; permissions: string }) => ({
-                id: guild.id,
-                name: guild.name,
-                owner: guild.owner,
-                permissions: guild.permissions
-              }));
+          if (guildsResponse.ok) {
+            const guilds = await guildsResponse.json();
+            token.guilds = guilds;
           }
         } catch (error) {
           console.error('Error fetching guilds:', error);

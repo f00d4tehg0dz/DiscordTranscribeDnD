@@ -29,16 +29,18 @@ export async function generateCliffNotes(summaryText: string, additionalRules?: 
       throw new Error('Invalid summary text provided for cliff notes generation');
     }
 
-    // Sanitize and validate summary text
-    const sanitizedText = cleanSummaryText(summaryText);
-    if (sanitizedText.length === 0) {
-      throw new Error('Empty summary text provided');
+    // Clean the summary text first
+    const cleanedText = cleanSummaryText(summaryText);
+    if (cleanedText.length === 0) {
+      throw new Error('Empty summary text provided after cleaning');
     }
 
     // Check if the text is too long for the API
-    if (sanitizedText.length > 4000) {
+    if (cleanedText.length > 4000) {
       console.warn('Summary text too long, truncating for cliff notes generation');
-      summaryText = sanitizedText.substring(0, 4000);
+      summaryText = cleanedText.substring(0, 4000);
+    } else {
+      summaryText = cleanedText;
     }
 
     const systemPrompt = `You are a D&D session summarizer that creates concise, well-structured cliff notes. Focus on key story beats, major decisions, and important discoveries. If the session is a one-shot, focus on the plot and the characters' actions. If the session is a campaign, focus on the campaign's plot and the characters' actions. If the summary is a short, don't make up a story, just say that the session was short.
