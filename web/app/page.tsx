@@ -47,7 +47,7 @@ interface Campaign {
   updatedAt: string;
 }
 
-export default function Home() {
+function MainContent() {
   const { data: session } = useSession();
   const searchParams = useSearchParams();
   const [guilds, setGuilds] = useState<DiscordGuild[]>([]);
@@ -122,61 +122,71 @@ export default function Home() {
   }
 
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">Loading...</div>}>
-      <div className="min-h-screen bg-[#0a0a0a] p-8">
-        {loading ? (
-          <div className="text-white text-center">Loading...</div>
-        ) : error ? (
-          <div className="text-red-500 text-center">{error}</div>
-        ) : (
-          <div>
-            <div className="mb-8">
-              <label className="block text-white font-serif mb-2">Select Your Realm:</label>
-              <RealmSelector 
-                guilds={guilds} 
-                selectedGuildId={guildId} 
-              />
-            </div>
-
-            {guildId && (
-              <div>
-                <CampaignSelector 
-                  campaigns={campaigns} 
-                  selectedCampaignId={campaignId} 
-                  guildId={guildId} 
-                />
-
-                {summariesData && (
-                  <div className="mt-8">
-                    <h2 className="text-2xl font-bold text-white mb-4">Session Summaries</h2>
-                    <div className="space-y-4">
-                      {summariesData.summaries.map((summary) => (
-                        <div key={summary._id} className="bg-gray-800 p-4 rounded-lg">
-                          <h3 className="text-xl font-semibold text-white">Session {summary.sessionNumber}</h3>
-                          <div className="mt-4">
-                            <CliffNotesAccordion 
-                              cliffNotes={summary.cliffNotes}
-                              summaryId={summary._id}
-                            />
-                          </div>
-                          <div className="mt-4">
-                            <div 
-                              className="text-gray-300"
-                              dangerouslySetInnerHTML={{
-                                __html: formatTextWithUsernameColors(summary.summary, summary.participants)
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+    <div className="min-h-screen bg-[#0a0a0a] p-8">
+      {loading ? (
+        <div className="text-white text-center">Loading...</div>
+      ) : error ? (
+        <div className="text-red-500 text-center">{error}</div>
+      ) : (
+        <div>
+          <div className="mb-8">
+            <label className="block text-white font-serif mb-2">Select Your Realm:</label>
+            <RealmSelector 
+              guilds={guilds} 
+              selectedGuildId={guildId} 
+            />
           </div>
-        )}
+
+          {guildId && (
+            <div>
+              <CampaignSelector 
+                campaigns={campaigns} 
+                selectedCampaignId={campaignId} 
+                guildId={guildId} 
+              />
+
+              {summariesData && (
+                <div className="mt-8">
+                  <h2 className="text-2xl font-bold text-white mb-4">Session Summaries</h2>
+                  <div className="space-y-4">
+                    {summariesData.summaries.map((summary) => (
+                      <div key={summary._id} className="bg-gray-800 p-4 rounded-lg">
+                        <h3 className="text-xl font-semibold text-white">Session {summary.sessionNumber}</h3>
+                        <div className="mt-4">
+                          <CliffNotesAccordion 
+                            cliffNotes={summary.cliffNotes}
+                            summaryId={summary._id}
+                          />
+                        </div>
+                        <div className="mt-4">
+                          <div 
+                            className="text-gray-300"
+                            dangerouslySetInnerHTML={{
+                              __html: formatTextWithUsernameColors(summary.summary, summary.participants)
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">
+        <div className="text-white">Loading...</div>
       </div>
+    }>
+      <MainContent />
     </Suspense>
   );
 }
