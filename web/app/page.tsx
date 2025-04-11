@@ -12,6 +12,7 @@ import { cache } from 'react';
 import CampaignSelector from '@/components/CampaignSelector';
 import { Types, Document } from 'mongoose';
 import { Metadata } from 'next';
+import CliffNotesRegeneratorWrapper from '@/components/CliffNotesRegeneratorWrapper';
 
 interface Participant {
   userId: string;
@@ -169,7 +170,7 @@ async function HomeContent({ searchParams }: PageProps) {
   const limit = 10;
 
   let summariesData: SummaryData | undefined;
-  let campaigns;
+  let campaigns: Campaign[] | undefined;
 
   if (guildId) {
     [summariesData, campaigns] = await Promise.all([
@@ -219,6 +220,11 @@ async function HomeContent({ searchParams }: PageProps) {
 
               {summariesData?.summaries.map((summary) => (
                 <div key={summary._id} className="bg-[#1a1a1a] p-6 rounded-lg shadow-2xl border border-white/10 backdrop-blur-sm hover:border-[#8b5cf6]/30 transition-all duration-200">
+                   <CliffNotesRegeneratorWrapper
+                    campaigns={campaigns as Campaign[]}
+                    selectedCampaignId={summary.campaignId?._id}
+                    selectedSessionNumber={summary.sessionNumber}
+                  />
                   <div className="mb-4">
                     <h2 className="text-2xl font-serif text-white">
                       {summary.campaignId ? `${summary.campaignId.name} - ` : ''}Session {summary.sessionNumber}
@@ -250,7 +256,7 @@ async function HomeContent({ searchParams }: PageProps) {
                   <div className="mb-6 bg-[#2a2a2a] p-4 rounded-lg border border-white/10">
                     <h3 className="font-serif text-white text-lg mb-3">Cliff Notes</h3>
                     <div 
-                      className=" font-serif whitespace-pre-wrap"
+                      className="font-serif whitespace-pre-wrap"
                       dangerouslySetInnerHTML={{ 
                         __html: formatTextWithUsernameColors(
                           summary.cliffNotes,
@@ -274,6 +280,14 @@ async function HomeContent({ searchParams }: PageProps) {
                       />
                     </div>
                   </div>
+
+                  {campaigns && (
+                    <CliffNotesRegeneratorWrapper
+                      campaigns={campaigns}
+                      selectedCampaignId={summary.campaignId?._id}
+                      selectedSessionNumber={summary.sessionNumber}
+                    />
+                  )}
                 </div>
               ))}
 
