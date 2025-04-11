@@ -4,9 +4,10 @@ import { useState } from 'react';
 
 interface CliffNotesRegeneratorWrapperProps {
   summaryId: string;
+  onRegenerateSuccess?: (newCliffNotes: string) => void;
 }
 
-export default function CliffNotesRegeneratorWrapper({ summaryId }: CliffNotesRegeneratorWrapperProps) {
+export default function CliffNotesRegeneratorWrapper({ summaryId, onRegenerateSuccess }: CliffNotesRegeneratorWrapperProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rules, setRules] = useState('');
@@ -29,13 +30,22 @@ export default function CliffNotesRegeneratorWrapper({ summaryId }: CliffNotesRe
       });
 
       if (!response.ok) {
-        throw new Error('Failed to regenerate cliff notes');
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to regenerate cliff notes');
       }
 
-      // Refresh the page to show the updated cliff notes
-      window.location.reload();
+      const data = await response.json();
+      if (data.success && data.cliffNotes) {
+        // Call the success callback with new cliff notes
+        onRegenerateSuccess?.(data.cliffNotes);
+        // Clear the rules input
+        setRules('');
+      } else {
+        throw new Error('Invalid response from server');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
+      console.error('Error regenerating cliff notes:', err);
     } finally {
       setLoading(false);
     }

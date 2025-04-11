@@ -5,22 +5,19 @@ import { generateCliffNotes } from '../../../../lib/summary';
 
 export async function POST(request: Request) {
   try {
-    const { campaignId, sessionNumber, rules } = await request.json();
+    const { summaryId, rules } = await request.json();
 
-    if (!campaignId || !sessionNumber) {
+    if (!summaryId) {
       return NextResponse.json(
-        { error: 'Campaign ID and session number are required' },
+        { error: 'Summary ID is required' },
         { status: 400 }
       );
     }
 
     await connectDB();
 
-    // Find the summary by campaign and session number
-    const summary = await Summary.findOne({ 
-      campaignId,
-      sessionNumber
-    });
+    // Find the summary by ID
+    const summary = await Summary.findById(summaryId);
     
     if (!summary) {
       return NextResponse.json(
