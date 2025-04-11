@@ -10,11 +10,11 @@ declare global {
   var mongoose: MongooseCache | undefined;
 }
 
-if (!process.env.NEXT_PRIVATE_MONGODB_URI) {
-  throw new Error('Please define the NEXT_PRIVATE_MONGODB_URI environment variable inside .env.local');
+if (!process.env.MONGODB_URI) {
+  throw new Error('Please define the MONGODB_URI environment variable inside .env.local');
 }
 
-const MONGODB_URI: string = process.env.NEXT_PRIVATE_MONGODB_URI;
+const MONGODB_URI: string = process.env.MONGODB_URI;
 
 const cached: MongooseCache = global.mongoose || { conn: null, promise: null };
 
