@@ -8,8 +8,13 @@ interface CliffNotesAccordionProps {
   summaryId: string;
 }
 
-export default function CliffNotesAccordion({ cliffNotes, summaryId }: CliffNotesAccordionProps) {
+export default function CliffNotesAccordion({ cliffNotes: initialCliffNotes, summaryId }: CliffNotesAccordionProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [currentCliffNotes, setCurrentCliffNotes] = useState(initialCliffNotes);
+
+  const handleRegenerateSuccess = (newCliffNotes: string) => {
+    setCurrentCliffNotes(newCliffNotes);
+  };
 
   return (
     <div className="border border-gray-700 rounded-lg overflow-hidden">
@@ -27,10 +32,13 @@ export default function CliffNotesAccordion({ cliffNotes, summaryId }: CliffNote
       {isOpen && (
         <div className="p-4 bg-gray-900">
           <div className="text-gray-300 whitespace-pre-wrap">
-            {cliffNotes}
+            {currentCliffNotes}
           </div>
           <div className="mt-4">
-            <CliffNotesRegeneratorWrapper summaryId={summaryId} />
+            <CliffNotesRegeneratorWrapper 
+              summaryId={summaryId} 
+              onRegenerateSuccess={handleRegenerateSuccess}
+            />
           </div>
         </div>
       )}
