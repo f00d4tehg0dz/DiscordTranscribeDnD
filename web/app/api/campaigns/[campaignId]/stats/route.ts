@@ -1,29 +1,22 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import Summary from '@/models/Summary';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../../auth/[...nextauth]/config';
+import { authOptions } from '@/app/api/auth/[...nextauth]/config';
 
-interface SummaryParticipant {
+interface Params {
+  campaignId: string;
+}
+
+interface Participant {
   userId: string;
   username: string;
   isDM: boolean;
 }
 
-interface Participant {
-  username: string;
-  sessionsAttended: number;
-  isDM: boolean;
-}
-
-interface MonthlySession {
-  month: string;
-  sessions: number;
-}
-
 export async function GET(
-  request: Request,
-  { params }: { params: { campaignId: string } }
+  request: NextRequest,
+  { params }: { params: Params }
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -32,11 +25,9 @@ export async function GET(
     }
 
     const { campaignId } = params;
+
     if (!campaignId) {
-      return NextResponse.json(
-        { error: 'Campaign ID is required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Campaign ID is required' }, { status: 400 });
     }
 
     await connectDB();
@@ -54,75 +45,51 @@ export async function GET(
     // Calculate total sessions
     const totalSessions = summaries.length;
 
-    // Calculate average session length and total play time
-    let totalMinutes = 0;
-    summaries.forEach(summary => {
-      const start = new Date(summary.sessionStart);
-      const end = new Date(summary.sessionEnd);
-      const sessionLength = (end.getTime() - start.getTime()) / (1000 * 60); // Convert to minutes
-      totalMinutes += sessionLength;
-    });
-    const averageSessionLength = totalMinutes / totalSessions;
-    const totalPlayTime = totalMinutes;
+    // Calculate total play time
+    let totalPlayTime = 0;
+    const participantStats = new Map<string, { sessionsAttended: number; participationRate: number }>();
+    const monthlySessionCounts = new Map<string, number>();
 
-    // Calculate participant stats
-    const participantMap = new Map<string, Participant>();
     summaries.forEach(summary => {
-      summary.participants.forEach((participant: SummaryParticipant) => {
-        if (!participantMap.has(participant.username)) {
-          participantMap.set(participant.username, {
-            username: participant.username,
-            sessionsAttended: 0,
-            isDM: participant.isDM
-          });
-        }
-        const stats = participantMap.get(participant.username);
-        if (stats) {
-          stats.sessionsAttended++;
-        }
+      // Calculate total play time
+      const sessionDuration = new Date(summary.sessionEnd).getTime() - new Date(summary.sessionStart).getTime();
+      totalPlayTime += sessionDuration;
+
+      // Track participant attendance
+      summary.participants.forEach((participant: Participant) => {
+        const stats = participantStats.get(participant.username) || {
+          sessionsAttended: 0,
+          participationRate: 0
+        };
+        stats.sessionsAttended++;
+        stats.participationRate = (stats.sessionsAttended / totalSessions) * 100;
+        participantStats.set(participant.username, stats);
       });
+
+      // Track monthly session counts
+      const month = new Date(summary.sessionStart).toLocaleString('default', { month: 'long', year: 'numeric' });
+      monthlySessionCounts.set(month, (monthlySessionCounts.get(month) || 0) + 1);
     });
 
-    const participantStats = Array.from(participantMap.values()).map(participant => ({
-      name: participant.username,
-      sessionsAttended: participant.sessionsAttended,
-      participationRate: participant.sessionsAttended / totalSessions
-    }));
-
-    // Calculate monthly session counts
-    const monthlySessionCounts = summaries.reduce((acc: MonthlySession[], summary) => {
-      const date = new Date(summary.sessionStart);
-      const monthYear = date.toLocaleString('default', { month: 'short', year: 'numeric' });
-      
-      const existingMonth = acc.find((m: MonthlySession) => m.month === monthYear);
-      if (existingMonth) {
-        existingMonth.sessions++;
-      } else {
-        acc.push({ month: monthYear, sessions: 1 });
-      }
-      return acc;
-    }, []);
-
-    // Sort monthly sessions chronologically
-    monthlySessionCounts.sort((a: MonthlySession, b: MonthlySession) => {
-      const [monthA, yearA] = a.month.split(' ');
-      const [monthB, yearB] = b.month.split(' ');
-      const dateA = new Date(`${monthA} 1, ${yearA}`);
-      const dateB = new Date(`${monthB} 1, ${yearB}`);
-      return dateA.getTime() - dateB.getTime();
-    });
+    const averageSessionLength = totalSessions > 0 ? totalPlayTime / totalSessions : 0;
 
     return NextResponse.json({
       totalSessions,
       averageSessionLength,
       totalPlayTime,
-      participantStats,
-      monthlySessionCounts
+      participantStats: Array.from(participantStats.entries()).map(([name, stats]) => ({
+        name,
+        ...stats
+      })),
+      monthlySessionCounts: Array.from(monthlySessionCounts.entries()).map(([month, sessions]) => ({
+        month,
+        sessions
+      }))
     });
   } catch (error) {
     console.error('Error fetching campaign stats:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch campaign statistics' },
+      { error: 'Failed to fetch campaign stats' },
       { status: 500 }
     );
   }
