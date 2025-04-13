@@ -11,16 +11,17 @@ interface CampaignSelectorProps {
   campaigns: Campaign[];
   selectedCampaignId?: string;
   guildId: string;
+  currentPath?: string;
 }
 
-export default function CampaignSelector({ campaigns, selectedCampaignId, guildId }: CampaignSelectorProps) {
+export default function CampaignSelector({ campaigns, selectedCampaignId, guildId, currentPath = '/' }: CampaignSelectorProps) {
   const router = useRouter();
 
   const handleCampaignChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newCampaignId = e.target.value;
     const url = newCampaignId 
-      ? `/?guildId=${guildId}&campaignId=${newCampaignId}`
-      : `/?guildId=${guildId}`;
+      ? `${currentPath}?guildId=${guildId}&campaignId=${newCampaignId}`
+      : `${currentPath}?guildId=${guildId}`;
     router.push(url);
   };
 

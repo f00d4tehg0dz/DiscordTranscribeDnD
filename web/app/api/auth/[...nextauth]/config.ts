@@ -2,16 +2,14 @@ import { NextAuthOptions } from 'next-auth';
 import DiscordProvider from 'next-auth/providers/discord';
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
-
-interface DiscordGuild {
-  id: string;
-  name: string;
-  owner: boolean;
-  permissions: string;
-}
+import { DiscordAPIGuild, DiscordGuild } from '@/types/discord';
 
 declare module "next-auth" {
   interface Session {
+    accessToken?: string;
+    guilds?: DiscordGuild[];
+  }
+  interface JWT {
     accessToken?: string;
     guilds?: DiscordGuild[];
   }
@@ -42,7 +40,7 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    async jwt({ token, account   }) {
+    async jwt({ token, account }) {
       if (account) {
         token.accessToken = account.access_token;
         
@@ -55,8 +53,14 @@ export const authOptions: NextAuthOptions = {
           });
           
           if (guildsResponse.ok) {
-            const guilds = await guildsResponse.json();
-            token.guilds = guilds;
+            const guilds: DiscordAPIGuild[] = await guildsResponse.json();
+            // Only store minimal guild data to reduce session size
+            token.guilds = guilds.map(guild => ({
+              id: guild.id,
+              name: guild.name,
+              owner: guild.owner,
+              permissions: guild.permissions
+            }));
           }
         } catch (error) {
           console.error('Error fetching guilds:', error);
@@ -67,7 +71,7 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (token) {
         session.accessToken = token.accessToken as string;
-        session.guilds = token.guilds as DiscordGuild[];
+        session.guilds = token.guilds;
       }
       return session;
     },
@@ -106,17 +110,6 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 days
-  },
-  cookies: {
-    sessionToken: {
-      name: `next-auth.session-token`,
-      options: {
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/',
-        secure: process.env.NODE_ENV === 'production'
-      }
-    },
   },
   secret: process.env.NEXTAUTH_SECRET,
 }; 

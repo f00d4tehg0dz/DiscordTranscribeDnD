@@ -8,9 +8,10 @@ interface RealmSelectorProps {
     name: string;
   }>;
   selectedGuildId?: string;
+  currentPath?: string;
 }
 
-export default function RealmSelector({ guilds, selectedGuildId }: RealmSelectorProps) {
+export default function RealmSelector({ guilds, selectedGuildId, currentPath = '/' }: RealmSelectorProps) {
   const router = useRouter();
 
   return (
@@ -19,9 +20,9 @@ export default function RealmSelector({ guilds, selectedGuildId }: RealmSelector
       onChange={(e) => {
         const selectedGuildId = e.target.value;
         if (selectedGuildId) {
-          router.push(`/?guildId=${selectedGuildId}`);
+          router.push(`${currentPath}?guildId=${selectedGuildId}`);
         } else {
-          router.push('/');
+          router.push(currentPath);
         }
       }}
       value={selectedGuildId || ''}

@@ -18,5 +18,6 @@ const nextConfig: NextConfig = {
     experimental: {
       largePageDataBytes: 128 * 100000, // 128KB
     },
-  };
+};
+
 export default nextConfig;

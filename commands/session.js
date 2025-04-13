@@ -390,9 +390,9 @@ async function handleEnd(interaction) {
                     );
                     
                     // Send each chunk as a separate message to the text channel
-                    for (const chunk of chunks) {
-                        await textChannel.send(chunk);
-                    }
+                    // for (const chunk of chunks) {
+                    //     await textChannel.send(chunk);
+                    // }
                     
                     // Send cliff notes if available
                     if (summary.cliffNotes) {
