@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import CampaignOverview from '@/components/campaigns/CampaignOverview';
@@ -49,7 +49,7 @@ interface Campaign {
   }>;
 }
 
-export default function CampaignsPage() {
+function CampaignsContent() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -208,5 +208,17 @@ export default function CampaignsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function CampaignsPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-[#0a0a0a] p-8">
+        <div className="text-white text-center">Loading campaigns...</div>
+      </div>
+    }>
+      <CampaignsContent />
+    </Suspense>
   );
 } 
