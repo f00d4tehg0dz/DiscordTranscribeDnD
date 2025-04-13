@@ -10,6 +10,7 @@ import { formatTextWithUsernameColors } from '@/lib/colors';
 import RealmSelector from '@/components/RealmSelector';
 import CampaignSelector from '@/components/CampaignSelector';
 import CliffNotesAccordion from '@/components/CliffNotesAccordion';
+import SearchFilters from '@/components/SearchFilters';
 
 interface Participant {
   userId: string;
@@ -32,6 +33,7 @@ interface SummaryData {
     participants: Participant[];
     cliffNotes: string;
     summary: string;
+    tags?: string[];
   }>;
   page: number;
   totalPages: number;
@@ -47,6 +49,19 @@ interface Campaign {
   updatedAt: string;
 }
 
+interface FilterState {
+  search: string;
+  startDate: string;
+  endDate: string;
+  selectedParticipants: string[];
+  selectedTags: string[];
+}
+
+interface PaginationState {
+  page: number;
+  limit: number;
+}
+
 function MainContent() {
   const { data: session } = useSession();
   const searchParams = useSearchParams();
@@ -55,12 +70,22 @@ function MainContent() {
   const [error, setError] = useState<string | null>(null);
   const [summariesData, setSummariesData] = useState<SummaryData | undefined>(undefined);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [filters, setFilters] = useState<FilterState>({
+    search: '',
+    startDate: '',
+    endDate: '',
+    selectedParticipants: [],
+    selectedTags: []
+  });
+  const [pagination, setPagination] = useState<PaginationState>({
+    page: parseInt(searchParams.get('page') || '1'),
+    limit: parseInt(searchParams.get('limit') || '10')
+  });
 
   // Get search params using useSearchParams
   const guildId = searchParams.get('guildId') || '';
   const campaignId = searchParams.get('campaignId') || '';
-  const page = parseInt(searchParams.get('page') || '1');
-  const limit = 10;
+  const { page, limit } = pagination;
 
   useEffect(() => {
     const fetchGuilds = async () => {
@@ -88,8 +113,35 @@ function MainContent() {
       if (!guildId) return;
 
       try {
-        // Fetch summaries data which includes campaigns
-        const summariesResponse = await fetch(`/api/summaries?guildId=${guildId}&campaignId=${campaignId}&page=${page}&limit=${limit}`);
+        // Build the search URL with all filters
+        const searchParams = new URLSearchParams();
+        searchParams.append('guildId', guildId);
+        if (campaignId) searchParams.append('campaignId', campaignId);
+        if (filters.search) searchParams.append('search', filters.search);
+        
+        // Format dates to ISO string for consistent handling
+        if (filters.startDate) {
+          const startDate = new Date(filters.startDate);
+          startDate.setHours(0, 0, 0, 0);
+          searchParams.append('startDate', startDate.toISOString());
+        }
+        if (filters.endDate) {
+          const endDate = new Date(filters.endDate);
+          endDate.setHours(23, 59, 59, 999);
+          searchParams.append('endDate', endDate.toISOString());
+        }
+        
+        if (filters.selectedParticipants.length) {
+          searchParams.append('participants', filters.selectedParticipants.join(','));
+        }
+        if (filters.selectedTags.length) {
+          searchParams.append('tags', filters.selectedTags.join(','));
+        }
+        searchParams.append('page', page.toString());
+        searchParams.append('limit', limit.toString());
+
+        // Fetch summaries with filters
+        const summariesResponse = await fetch(`/api/summaries/search?${searchParams.toString()}`);
 
         if (!summariesResponse.ok) {
           throw new Error('Failed to fetch data');
@@ -105,7 +157,13 @@ function MainContent() {
     };
 
     fetchData();
-  }, [guildId, campaignId, page]);
+  }, [guildId, campaignId, page, filters]);
+
+  const handleFiltersChange = (newFilters: FilterState) => {
+    setFilters(newFilters);
+    // Reset to first page when filters change
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
 
   if (!session) {
     return (
@@ -137,6 +195,7 @@ function MainContent() {
             <RealmSelector 
               guilds={guilds} 
               selectedGuildId={guildId} 
+              currentPath="/"
             />
           
 
@@ -150,7 +209,19 @@ function MainContent() {
               />
 
  </div>
-  )}    </div>          {summariesData && (
+  )}    </div>          {guildId && summariesData && (
+                <div className="mt-8">
+                  <SearchFilters
+                    participants={Array.from(
+                      new Set(
+                        summariesData.summaries.flatMap(s => s.participants)
+                      )
+                    )}
+                    onFiltersChange={handleFiltersChange}
+                  />
+                </div>
+              )}
+          {summariesData && (
                 <div className="mt-8">
                   <h2 className="text-2xl font-bold text-white mb-4">Session Summaries</h2>
                   <div className="space-y-4">
@@ -171,6 +242,18 @@ function MainContent() {
                             }}
                           />
                         </div>
+                        {summary.tags && summary.tags.length > 0 && (
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            {summary.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="px-2 py-1 bg-green-600 text-white text-sm rounded-full"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

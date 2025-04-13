@@ -95,8 +95,6 @@ const UNWANTED_PHRASES = [
     'Participants:',
     'Summary:',
     'Cliff Notes:',
-    'AM)',
-    'PM)'
 ];
 
 function cleanSummaryText(text) {
@@ -503,7 +501,7 @@ export async function generateCliffNotes(summaryText) {
                 'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
             },
             body: JSON.stringify({
-                model: 'gpt-3.5-turbo',
+                model: 'gpt-4o-mini',
                 messages: [
                     {
                         role: 'system',

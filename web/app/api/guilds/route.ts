@@ -2,39 +2,56 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../auth/[...nextauth]/config';
 
+// Simple in-memory rate limiting
+const rateLimit = new Map<string, { count: number; timestamp: number }>();
+const WINDOW_MS = 60000; // 1 minute
+const MAX_REQUESTS = 30; // 30 requests per minute
+
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     
-    if (!session?.accessToken) {
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const response = await fetch('https://discord.com/api/users/@me/guilds', {
-      headers: {
-        Authorization: `Bearer ${session.accessToken}`,
-      },
-    });
+    // Rate limiting
+    const ip = '127.0.0.1'; // In production, get the actual IP
+    const now = Date.now();
+    const windowStart = now - WINDOW_MS;
 
-    if (!response.ok) {
-      return NextResponse.json({ error: 'Failed to fetch guilds' }, { status: response.status });
+    // Clean up old entries
+    for (const [key, value] of rateLimit.entries()) {
+      if (value.timestamp < windowStart) {
+        rateLimit.delete(key);
+      }
     }
 
-    const guilds = await response.json();
-    
-    // Return only essential guild data
-    const filteredGuilds = guilds
-      .slice(0, 10) // Limit to 10 guilds
-      .map((guild: { id: string; name: string; owner: boolean; permissions: string }) => ({
-        id: guild.id,
-        name: guild.name,
-        owner: guild.owner,
-        permissions: guild.permissions
-      }));
+    // Check rate limit
+    const userRateLimit = rateLimit.get(ip) || { count: 0, timestamp: now };
+    if (userRateLimit.timestamp < windowStart) {
+      userRateLimit.count = 0;
+      userRateLimit.timestamp = now;
+    }
 
-    return NextResponse.json({ guilds: filteredGuilds });
+    if (userRateLimit.count >= MAX_REQUESTS) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': '60' } }
+      );
+    }
+
+    // Update rate limit
+    userRateLimit.count++;
+    rateLimit.set(ip, userRateLimit);
+
+    // Return guilds from session
+    return NextResponse.json({ guilds: session.guilds || [] });
   } catch (error) {
-    console.error('Error fetching guilds:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error('Error in guilds API:', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 } 

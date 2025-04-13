@@ -56,7 +56,12 @@ export const authOptions: NextAuthOptions = {
           
           if (guildsResponse.ok) {
             const guilds = await guildsResponse.json();
-            token.guilds = guilds;
+            // Only store essential guild data to reduce session size
+            token.guilds = guilds.map((guild: DiscordGuild) => ({
+              id: guild.id,
+              name: guild.name,
+              permissions: guild.permissions
+            }));
           }
         } catch (error) {
           console.error('Error fetching guilds:', error);
