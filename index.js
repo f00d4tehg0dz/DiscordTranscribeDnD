@@ -171,7 +171,7 @@ client.once(Events.ClientReady, async (c) => {
 		const activeGuilds = await getAllActiveGuilds();
 		for (const guildConfig of activeGuilds) {
 			await registerGuildCommands(c.user.id, guildConfig.guildId);
-			await setupVoiceConnection(guildConfig.guildId, guildConfig.voiceChannelId);
+			//await setupVoiceConnection(guildConfig.guildId, guildConfig.voiceChannelId);
 		}
 	} catch (error) {
 		console.error('Error registering commands:', error);
