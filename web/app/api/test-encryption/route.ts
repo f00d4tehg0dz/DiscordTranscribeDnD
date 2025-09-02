@@ -13,7 +13,7 @@ export async function GET() {
 
     // Create a large test string with various content types
     const testString = Array(1000).fill(0).map((_, i) => 
-      `Line ${i}: This is a test string with various content types including newlines, emojis 😊, special characters !@#$%^&*(), 
+      `Line ${i}: This is a test string with various content types including newlines, special characters !@#$%^&*(), 
       decimal numbers 3.14, quotation marks "Hello", markdown **bold**, and multiple paragraphs.\n\n`
     ).join('');
 

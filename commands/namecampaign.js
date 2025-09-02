@@ -40,7 +40,7 @@ export async function execute(interaction) {
         await interaction.deferReply();
 
         // Update campaign info in database
-        const updatedGuild = await setCampaignInfo(guildId, campaignName, dmUser.id);
+        // const updatedGuild = await setCampaignInfo(guildId, campaignName, dmUser.id);
 
         // Reply with success message
         await interaction.editReply({

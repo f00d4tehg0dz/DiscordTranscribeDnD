@@ -34,4 +34,6 @@ campaignSchema.pre('save', function(next) {
     next();
 });
 
-export default mongoose.models.Campaign || mongoose.model('Campaign', campaignSchema); 
+const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', campaignSchema);
+
+export { Campaign }; 

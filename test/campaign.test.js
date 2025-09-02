@@ -1,11 +1,11 @@
 import { jest } from '@jest/globals';
 import { connectDB } from '../utility/database.js';
 import mongoose from 'mongoose';
-import Campaign from '../models/Campaign.js';
+import { Campaign } from '../models/Campaign.js';
 import { SessionState } from '../models/SessionState.js';
 import fs from 'fs';
 import path from 'path';
-import Summary from '../models/Summary.js';
+import { Summary } from '../models/Summary.js';
 import crypto from 'crypto';
 
 // Import generateSummary dynamically when needed

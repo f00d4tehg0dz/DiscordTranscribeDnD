@@ -96,4 +96,6 @@ summarySchema.pre('save', function(next) {
   next();
 });
 
-export default mongoose.models.Summary || mongoose.model('Summary', summarySchema); 
+const Summary = mongoose.models.Summary || mongoose.model('Summary', summarySchema);
+
+export { Summary }; 

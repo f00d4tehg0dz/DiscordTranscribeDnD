@@ -12,8 +12,8 @@ import { fileURLToPath } from 'url';
 import { convertToWav } from './utility/convertAudio.js';
 import { registerGuild, getGuildConfig, updateSummaryInterval, getAllActiveGuilds, deactivateGuild, connectDB } from './utility/database.js';
 import { generateSummary, generateCliffNotes, splitSummaryForDiscord } from './utility/summary.js';
-import Summary from './models/Summary.js';
-import Campaign from './models/Campaign.js';
+import { Summary } from './models/Summary.js';
+import { Campaign } from './models/Campaign.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,7 +171,7 @@ client.once(Events.ClientReady, async (c) => {
 		const activeGuilds = await getAllActiveGuilds();
 		for (const guildConfig of activeGuilds) {
 			await registerGuildCommands(c.user.id, guildConfig.guildId);
-			await setupVoiceConnection(guildConfig.guildId, guildConfig.voiceChannelId);
+			//await setupVoiceConnection(guildConfig.guildId, guildConfig.voiceChannelId);
 		}
 	} catch (error) {
 		console.error('Error registering commands:', error);
@@ -193,14 +193,6 @@ async function registerGuildCommands(clientId, guildId) {
 					option.setName('minutes')
 						.setDescription('Summary interval in minutes')
 						.setRequired(true)),
-			
-			new SlashCommandBuilder()
-				.setName('endsession')
-				.setDescription('DEPRECATED - Use /session end instead'),
-			
-			new SlashCommandBuilder()
-				.setName('startsession')
-				.setDescription('DEPRECATED - Use /session start instead')
 		];
 		
 		const rest = new REST({ version: '10' }).setToken(token);
@@ -701,8 +693,6 @@ This bot transcribes voice conversations and generates summaries for DnD session
 • \`/session highlight\` - Add an important moment to the current session
 • \`/session translate\` - Translate the session to another language
 • \`/session end\` - End the current session and generate a final summary
-• \`/startsession\` - ⚠️ DEPRECATED - Use \`/session start\` instead
-• \`/endsession\` - End the current session and leave the voice channel
 
 **Campaign Management**
 • \`/namecampaign\` - Set the name of your campaign and designate the DM
@@ -831,19 +821,6 @@ You can access your session summaries through the bot or via the web interface.
 				ephemeral: true 
 			});
 		}
-	}
-	// The session command is now handled by commands/session.js
-	else if (commandName === 'startsession') {
-		await interaction.reply({ 
-			content: '⚠️ **DEPRECATED COMMAND** ⚠️\nThis command is deprecated and will be removed in a future update. Please use `/session start` instead which offers improved features and reliability.',
-			ephemeral: true 
-		});
-	}
-	else if (commandName === 'endsession') {
-		await interaction.reply({ 
-			content: '⚠️ **DEPRECATED COMMAND** ⚠️\nThis command is deprecated and will be removed in a future update. Please use `/session end` instead which offers improved features and reliability.',
-			ephemeral: true 
-		});
 	}
 });
 

@@ -1,7 +1,7 @@
 import { formatTime, formatMessageContent, timeSince } from './formatting.js';
 import { connectDB } from './database.js';
-import Summary from '../models/Summary.js';
-import Campaign from '../models/Campaign.js';
+import { Summary } from '../models/Summary.js';
+import { Campaign } from '../models/Campaign.js';
 import { SessionState } from '../models/SessionState.js';
 import crypto from 'crypto';
 import { client } from '../index.js';
@@ -94,7 +94,38 @@ const UNWANTED_PHRASES = [
     'Session Summary:',
     'Participants:',
     'Summary:',
+    'Thank you for listening!',
+    'Thank you for watching!',
+    'Thank you for watching! 🙂',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but only when they enhance the emotional context or action. Thank you for watching!',
+    '🙏🏼',
+    'Use the following format for the transcription, but only when appropriate.',
+    'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate.',
+    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but not when they enhance the emotional context or action.',
+    'Session Summary:',
+    'Participants:',
+    'Summary:',
     'Cliff Notes:',
+    '[Lorelei (LUNA)]:',
+    'context',
+    '(DISCORD USERNAME):',
+    '[Aris (DISCORD USERNAME)]:',
+    'Please reattach the audio file',
+    '[Character Name (DISCORD USERNAME)]:',
+    '[Luna (MoonlitMystic)]:',
+    '[Character Name]:',
+    '[Template (DISCORD USERNAME)]:',
+    '[Arthur (DISCORD USERNAME)]:',
+    '[Liam (DISCORD USERNAME)]:',
+    '[Adventurer (USERNAME):',
+    '[[Sorcerer (DISCORD USERNAME)]:',
+    '[Sir Gareth (DISCORD USERNAME)]:',
+    '[Player 1 (DISCORD USERNAME)]:',
+    '[Zarix (DISCORD USERNAME)]:',
+    '[Athena (DISCORD USERNAME)]:',
+    '[DM (DISCORD USERNAME)]:',
+    '[Character Name (DISCORD USERNAME)]: [Dialogue].'
 ];
 
 function cleanSummaryText(text) {
@@ -533,7 +564,7 @@ export async function generateCliffNotes(summaryText) {
                     }
                 ],
                 temperature: 0.7,
-                max_tokens: 500
+                max_tokens: 2000
             })
         });
 
@@ -551,18 +582,6 @@ export async function generateCliffNotes(summaryText) {
         if (!cliffNotes) {
             throw new Error('Empty cliff notes generated');
         }
-
-        // Double-check for unwanted phrases in the generated cliff notes
-        const UNWANTED_PHRASES = [
-            'Thank you for listening!',
-    'Thank you for watching!',
-    'Thank you for watching! 🙂',
-    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but only when they enhance the emotional context or action. Thank you for watching!',
-    '🙏🏼',
-    'Use the following format for the transcription, but only when appropriate.',
-    'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
-    'This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription.'
-        ];
 
         let cleanedCliffNotes = cliffNotes;
         UNWANTED_PHRASES.forEach(phrase => {
@@ -659,4 +678,4 @@ export function splitSummaryForDiscord(summaryText, campaignName, sessionDuratio
         console.error('Error splitting summary for Discord:', error);
         throw error;
     }
-} 
+}
