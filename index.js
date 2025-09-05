@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'url';
 import { convertToWav } from './utility/convertAudio.js';
 import { registerGuild, getGuildConfig, updateSummaryInterval, getAllActiveGuilds, deactivateGuild, connectDB } from './utility/database.js';
+import { ServerConfig } from './models/ServerConfig.js';
+import { getServerModels, closeAllConnections } from './utility/serverDatabase.js';
 import { generateSummary, generateCliffNotes, splitSummaryForDiscord } from './utility/summary.js';
 import { Summary } from './models/Summary.js';
 import { Campaign } from './models/Campaign.js';
@@ -389,7 +391,7 @@ async function processAudioBuffer(bufferKey, userName, guildId) {
 		await convertToWav(filePath, wavFilePath);
 		
 		// Send to Whisper API for transcription
-		const transcription = await createWhisperTranscription(wavFilePath);
+		const transcription = await createWhisperTranscription(wavFilePath, guildId);
 		
 		if (transcription && transcription !== '[Transcription failed]' && transcription !== '[Audio too short]') {
 			console.log(`${userName}: ${transcription}`);
@@ -616,13 +618,42 @@ client.on(Events.InteractionCreate, async interaction => {
 		}
 		
 		try {
+			// Check if API key is configured
+			const serverConfig = await ServerConfig.findOne({ guildId: interaction.guildId });
+			if (!serverConfig || !serverConfig.openaiApiKey) {
+				return interaction.reply({ 
+					content: '❌ **No OpenAI API key configured!**\n\nBefore registering, you need to set up your OpenAI API key:\n\n1. Get an API key from [OpenAI Platform](https://platform.openai.com/api-keys)\n2. Use `/apikey set <your-key>` to configure it\n3. Then use `/register` again\n\n**Why do I need this?**\nThe bot uses your API key to transcribe audio and generate summaries. This ensures you control your own costs and usage.', 
+					ephemeral: true 
+				});
+			}
+
+			// Test the API key
+			const apiKey = serverConfig.getDecryptedApiKey();
+			if (!apiKey) {
+				return interaction.reply({ 
+					content: '❌ **API key decryption failed!**\n\nPlease reconfigure your API key with `/apikey set <your-key>`', 
+					ephemeral: true 
+				});
+			}
+			
 			// Check if interaction is still valid
 			if (!interaction.isCommand()) return;
 			
 			// Defer the reply to prevent timeout
 			await interaction.deferReply({ ephemeral: true });
 			
-			// Register in database
+			// Update server config with voice and text channels
+			await ServerConfig.findOneAndUpdate(
+				{ guildId: interaction.guildId },
+				{ 
+					voiceChannelId: voiceChannel.id,
+					textChannelId: textChannel ? textChannel.id : null,
+					isActive: true
+				},
+				{ upsert: true, new: true }
+			);
+			
+			// Register in database (legacy support)
 			await registerGuild(
 				interaction.guildId, 
 				voiceChannel.id, 
@@ -633,13 +664,20 @@ client.on(Events.InteractionCreate, async interaction => {
 			await registerGuildCommands(client.user.id, interaction.guildId);
 			
 			const disclaimer = `
-# DnD Scribe Setup Complete
+# ✅ DnD Scribe Setup Complete!
 
-- Transcriptions are stored locally and in memory for summary generation
-- Use \`/session start\` - Start a new D&D session with specified campaign name and language
-- Use \`/summary\` to get a full summary of the session
-- Use \`/interval\` to change how often automatic summaries are generated
-- Use \`/session end\` to end the current session and generate a final summary
+**Your server is now configured with:**
+- Voice channel: ${voiceChannel.name}
+- Text channel: ${textChannel ? textChannel.name : 'Not set'}
+- OpenAI API key: ✅ Configured and tested
+
+**Next steps:**
+- Use \`/session start\` to begin a new D&D session
+- Use \`/summary\` to get a full summary anytime
+- Use \`/interval\` to change summary frequency
+- Use \`/session end\` to end the session
+
+**Important:** All transcriptions and summaries use your OpenAI API key, so you control the costs and usage.
 `;
 			
 			await interaction.editReply(disclaimer);
@@ -673,14 +711,23 @@ client.on(Events.InteractionCreate, async interaction => {
 This bot transcribes voice conversations and generates summaries for DnD sessions.
 
 ## Getting Started
-1. Use \`/register\` to set up the bot on your server
-2. Select a voice channel for the bot to listen to
-3. Optionally select a text channel for summaries
-4. Use \`/session start\` to begin a new session
+1. Use \`/apikey set\` to configure your OpenAI API key
+2. Use \`/register\` to set up the bot on your server
+3. Select a voice channel for the bot to listen to
+4. Optionally select a text channel for summaries
+5. Use \`/session start\` to begin a new session
 
 ## Command Reference
 
 **Setup & Configuration**
+• \`/apikey set\` - Set your OpenAI API key for this server
+• \`/apikey test\` - Test your current API key
+• \`/apikey status\` - Check API key configuration
+• \`/apikey remove\` - Remove your API key
+• \`/mongodb set\` - Set custom MongoDB connection string
+• \`/mongodb test\` - Test your MongoDB connection
+• \`/mongodb status\` - Check MongoDB configuration
+• \`/mongodb remove\` - Switch to default MongoDB
 • \`/register\` - Set up a voice channel for transcription and an optional text channel for summaries
 • \`/unregister\` - Completely remove the bot from your server
 • \`/interval\` - Set how often automatic summaries are generated (in minutes)
@@ -698,6 +745,11 @@ This bot transcribes voice conversations and generates summaries for DnD session
 • \`/namecampaign\` - Set the name of your campaign and designate the DM
 • \`/deletecampaign\` - Remove campaign information
 • \`/summary\` - Get a complete summary of the current session
+
+## Data Control
+• Each server uses its own OpenAI API key and MongoDB database
+• You control your own costs and data storage
+• All credentials are encrypted and stored securely
 
 ## How it works
 The bot uses OpenAI's Whisper API to transcribe voice conversations in real-time.

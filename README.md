@@ -75,10 +75,11 @@ Before setting up the bot, ensure you have:
 3. **Edit `.env` with your credentials:**
    ```env
    DISCORD_TOKEN=your_discord_bot_token
-   OPENAI_API_KEY=your_openai_api_key
    MONGODB_URI=mongodb://localhost:27017/dnd-transcriptions
    ENCRYPTION_KEY=your_32_byte_base64_encryption_key
    ```
+
+   **Note:** OpenAI API keys are now configured per-server via Discord commands, not in the environment file.
 
 4. **Build and run with Docker:**
    ```bash
@@ -140,6 +141,8 @@ Before setting up the bot, ensure you have:
    npm start
    ```
 
+**Note:** OpenAI API keys and MongoDB configurations are now managed per-server through Discord commands for better security and user control.
+
 ## 🔧 Configuration
 
 ### Environment Variables
@@ -147,9 +150,10 @@ Before setting up the bot, ensure you have:
 | Variable | Description | Required | Example |
 |----------|-------------|----------|---------|
 | `DISCORD_TOKEN` | Your Discord bot token | ✅ | `MTIzNDU2Nzg5MDEyMzQ1Njc4.GhIjKl.MnOpQrStUvWxYzAbCdEfGhIjKlMnOpQrStUvWx` |
-| `OPENAI_API_KEY` | Your OpenAI API key | ✅ | `sk-...` |
-| `MONGODB_URI` | MongoDB connection string | ✅ | `mongodb://localhost:27017/dnd-transcriptions` |
+| `MONGODB_URI` | Default MongoDB connection string | ✅ | `mongodb://localhost:27017/dnd-transcriptions` |
 | `ENCRYPTION_KEY` | 32-byte base64 encryption key | ✅ | Generate with: `openssl rand -base64 32` |
+
+**Note:** OpenAI API keys and custom MongoDB configurations are now managed per-server through Discord commands for enhanced security and user control.
 
 ### Discord Bot Setup
 
@@ -183,17 +187,93 @@ Before setting up the bot, ensure you have:
 ### Server Setup
 
 1. **Invite the bot** to your Discord server
-2. **Register a voice channel:**
+2. **Configure your OpenAI API key:**
+   ```
+   /apikey set sk-your-openai-api-key-here
+   ```
+3. **Optionally configure custom MongoDB:**
+   ```
+   /mongodb set mongodb://user:pass@host:port/database
+   ```
+4. **Register a voice channel:**
    ```
    /register #voice-channel #summary-channel
    ```
-3. **Set summary interval** (optional):
+5. **Set summary interval** (optional):
    ```
    /interval 30
    ```
 
+### Setup Examples
+
+#### **Simple Setup (Default Database)**
+```bash
+# 1. Set your OpenAI API key
+/apikey set sk-your-openai-api-key-here
+
+# 2. Register the bot
+/register #voice-channel #summary-channel
+
+# 3. Start a session
+/session start "My Campaign"
+```
+
+#### **Advanced Setup (Custom Database)**
+```bash
+# 1. Set your OpenAI API key
+/apikey set sk-your-openai-api-key-here
+
+# 2. Configure custom MongoDB
+/mongodb set mongodb://user:pass@your-server:27017/dnd-transcriptions
+
+# 3. Test the connection
+/mongodb test
+
+# 4. Register the bot
+/register #voice-channel #summary-channel
+
+# 5. Start a session
+/session start "My Campaign"
+```
+
+#### **MongoDB Atlas Setup**
+```bash
+# 1. Get connection string from MongoDB Atlas
+# Format: mongodb+srv://username:password@cluster.mongodb.net/database
+
+# 2. Set your OpenAI API key
+/apikey set sk-your-openai-api-key-here
+
+# 3. Configure MongoDB Atlas
+/mongodb set mongodb+srv://user:pass@cluster.mongodb.net/dnd-transcriptions
+
+# 4. Test the connection
+/mongodb test
+
+# 5. Register and start
+/register #voice-channel #summary-channel
+/session start "My Campaign"
+```
+
 ### Commands
 
+#### **API Key Management**
+| Command | Description | Usage |
+|---------|-------------|-------|
+| `/apikey set <key>` | Set your OpenAI API key | `/apikey set sk-...` |
+| `/apikey test` | Test your current API key | `/apikey test` |
+| `/apikey status` | Check API key configuration | `/apikey status` |
+| `/apikey remove` | Remove your API key | `/apikey remove` |
+
+#### **MongoDB Management**
+| Command | Description | Usage |
+|---------|-------------|-------|
+| `/mongodb set <uri>` | Set custom MongoDB connection | `/mongodb set mongodb://...` |
+| `/mongodb test` | Test your MongoDB connection | `/mongodb test` |
+| `/mongodb status` | Check MongoDB configuration | `/mongodb status` |
+| `/mongodb remove` | Switch to default MongoDB | `/mongodb remove` |
+
+#### **Bot Management**
 | Command | Description | Usage |
 |---------|-------------|-------|
 | `/register [voice] [text]` | Register voice channel for monitoring | `/register #general #summaries` |
@@ -206,17 +286,18 @@ Before setting up the bot, ensure you have:
 
 1. **Start Session:**
    - Bot automatically joins when users speak
-   - Begins recording and transcribing
+   - Begins recording and transcribing using your API key
 
 2. **During Session:**
    - Real-time transcription of all speech
    - Automatic summaries at set intervals
    - Character identification and context
+   - Data stored in your configured database
 
 3. **End Session:**
    - Final comprehensive summary
    - Cliff notes with key moments
-   - Data saved to database
+   - Data saved to your database (default or custom)
 
 ## 🏗️ Architecture
 
@@ -239,23 +320,47 @@ Before setting up the bot, ensure you have:
 ### Data Flow
 
 1. **Audio Capture:** Discord voice → Opus decoder → PCM buffer
-2. **Transcription:** PCM → WAV → OpenAI Whisper → Text
-3. **Processing:** Text → Context analysis → Summary generation
-4. **Storage:** Encrypted data → MongoDB → Web interface
+2. **Transcription:** PCM → WAV → OpenAI Whisper (using server's API key) → Text
+3. **Processing:** Text → Context analysis → Summary generation (using server's API key)
+4. **Storage:** Encrypted data → Server-specific MongoDB → Web interface
+
+## 🚀 Enhanced Features
+
+### **Per-Server Configuration**
+- **Individual API Keys:** Each Discord server uses its own OpenAI API key
+- **Custom Databases:** Each server can use its own MongoDB instance
+- **Cost Control:** You control your own API usage and database costs
+- **Data Isolation:** Complete separation between different servers
+
+### **Flexible Database Options**
+- **Default MongoDB:** Use the bot's shared database (simple setup)
+- **Custom MongoDB:** Use your own MongoDB instance (enterprise-grade)
+- **MongoDB Atlas:** Cloud-hosted database with automatic scaling
+- **Local MongoDB:** Self-hosted database for maximum control
+
+### **Advanced Security**
+- **Encrypted Storage:** All credentials encrypted with AES-256-GCM
+- **Connection Testing:** Validate API keys and database connections
+- **Admin Controls:** Only server administrators can configure settings
+- **Secure Transmission:** All data encrypted in transit and at rest
 
 ## 🔒 Security & Privacy
 
 ### Data Protection
-- **Encryption:** All summaries encrypted with AES-256-GCM
-- **Access Control:** Server-based permissions
+- **Encryption:** All summaries and credentials encrypted with AES-256-GCM
+- **Access Control:** Server-based permissions and isolated databases
 - **Data Retention:** Configurable cleanup policies
 - **Privacy:** Audio processed and discarded immediately
+- **API Key Security:** Each server uses its own encrypted OpenAI API key
+- **Database Isolation:** Each server can use its own MongoDB instance
 
 ### Best Practices
 - Use strong encryption keys
 - Regular security updates
-- Monitor API usage
+- Monitor API usage and costs
 - Backup important data
+- Use custom MongoDB for production environments
+- Regularly test API key and database connections
 
 ## 🐳 Docker Deployment
 
@@ -360,14 +465,28 @@ Automatic cleanup runs daily:
 - Ensure bot is online
 
 **Transcription not working:**
-- Verify OpenAI API key
+- Use `/apikey test` to verify your API key
 - Check internet connection
 - Review audio quality
+- Ensure API key has Whisper access
 
 **Database connection issues:**
-- Verify MongoDB URI
-- Check network connectivity
-- Review authentication
+- Use `/mongodb test` to verify your connection
+- Check MongoDB URI format
+- Verify network connectivity
+- Review authentication credentials
+
+**API key issues:**
+- Use `/apikey status` to check configuration
+- Verify API key format (starts with `sk-`)
+- Check OpenAI account billing
+- Ensure sufficient credits
+
+**MongoDB configuration issues:**
+- Use `/mongodb status` to check configuration
+- Verify connection string format
+- Test with `/mongodb test`
+- Check firewall settings
 
 ### Getting Help
 
@@ -388,6 +507,13 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🔮 Roadmap
 
+### Recently Added Features ✅
+- [x] **Per-server API key management** - Each server uses its own OpenAI API key
+- [x] **Custom MongoDB configuration** - Use your own database instance
+- [x] **Encrypted credential storage** - All sensitive data encrypted with AES-256-GCM
+- [x] **Connection testing** - Validate API keys and database connections
+- [x] **Enhanced security** - Admin-only configuration with encrypted storage
+
 ### Upcoming Features
 - [ ] Multi-language support
 - [ ] Real-time transcription streaming
@@ -397,5 +523,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [ ] Integration with D&D Beyond
 - [ ] Voice command support
 - [ ] Advanced analytics dashboard
+- [ ] Database migration tools
+- [ ] API usage analytics
+- [ ] Backup and restore functionality
 
 ---

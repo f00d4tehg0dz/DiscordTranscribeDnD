@@ -3,6 +3,8 @@ import { connectDB } from './database.js';
 import { Summary } from '../models/Summary.js';
 import { Campaign } from '../models/Campaign.js';
 import { SessionState } from '../models/SessionState.js';
+import { ServerConfig } from '../models/ServerConfig.js';
+import { getServerModels } from './serverDatabase.js';
 import crypto from 'crypto';
 import { client } from '../index.js';
 import mongoose from 'mongoose';
@@ -174,6 +176,9 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
             console.error('No recording state found for guild:', guildId);
             return { text: '', cliffNotes: '' };
         }
+
+        // Get server-specific models
+        const { Summary, Campaign } = await getServerModels(guildId);
         
         // Initialize transcriptions variable
         let transcriptions = recordingState.transcriptions || {};
@@ -398,7 +403,7 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
         let cliffNotes;
         try {
             console.log('Generating cliff notes...');
-            cliffNotes = await generateCliffNotes(cleanedSummary);
+            cliffNotes = await generateCliffNotes(cleanedSummary, guildId);
             console.log('Cliff notes generated successfully');
         } catch (error) {
             console.error('Failed to generate cliff notes:', error);
@@ -504,10 +509,22 @@ export async function generateSummary(activeRecordings, users, guildId, fromTime
 /**
  * Generates cliff notes from the full summary using ChatGPT
  * @param {string} summaryText - The complete session summary
+ * @param {string} guildId - Discord guild ID to get the API key for
  * @returns {Promise<string>} Concise cliff notes version of the summary
  */
-export async function generateCliffNotes(summaryText) {
+export async function generateCliffNotes(summaryText, guildId) {
     try {
+        // Get server configuration and API key
+        const serverConfig = await ServerConfig.findOne({ guildId });
+        if (!serverConfig || !serverConfig.openaiApiKey) {
+            throw new Error(`No API key configured for guild ${guildId}. Use /apikey set to configure one.`);
+        }
+
+        const apiKey = serverConfig.getDecryptedApiKey();
+        if (!apiKey) {
+            throw new Error(`Failed to decrypt API key for guild ${guildId}. Please reconfigure with /apikey set.`);
+        }
+
         // Validate input
         if (!summaryText || typeof summaryText !== 'string') {
             throw new Error('Invalid summary text provided for cliff notes generation');
@@ -529,7 +546,7 @@ export async function generateCliffNotes(summaryText) {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+                'Authorization': `Bearer ${apiKey}`
             },
             body: JSON.stringify({
                 model: 'gpt-4o-mini',

@@ -2,12 +2,7 @@ import fs from 'fs';
 import FormData from 'form-data';
 import axios from 'axios';
 import 'dotenv/config';
-
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-if (!OPENAI_API_KEY) {
-	console.error('Missing OpenAI API key. Please set OPENAI_API_KEY in your .env file.');
-	process.exit(1);
-}
+import { ServerConfig } from '../models/ServerConfig.js';
 
 /**
  * Checks if audio file is long enough for Whisper API
@@ -37,11 +32,25 @@ async function isAudioLongEnough(filePath) {
 /**
  * Creates a transcription using OpenAI's Whisper API
  * @param {string} filePath - Path to the WAV audio file to transcribe
+ * @param {string} guildId - Discord guild ID to get the API key for
  * @param {Object} [sessionState] - Optional session state containing language and character information
  * @returns {Promise<string>} - The transcribed text
  */
-export async function createWhisperTranscription(filePath, sessionState = null) {
+export async function createWhisperTranscription(filePath, guildId, sessionState = null) {
 	try {
+		// Get server configuration and API key
+		const serverConfig = await ServerConfig.findOne({ guildId });
+		if (!serverConfig || !serverConfig.openaiApiKey) {
+			console.error(`No API key configured for guild ${guildId}`);
+			return '[No API key configured. Use /apikey set to configure one.]';
+		}
+
+		const apiKey = serverConfig.getDecryptedApiKey();
+		if (!apiKey) {
+			console.error(`Failed to decrypt API key for guild ${guildId}`);
+			return '[API key decryption failed. Please reconfigure with /apikey set.]';
+		}
+
 		// Verify the file exists and has content
 		if (!fs.existsSync(filePath)) {
 			throw new Error(`File does not exist: ${filePath}`);
@@ -59,7 +68,7 @@ export async function createWhisperTranscription(filePath, sessionState = null) 
 			return '[Audio too short]';
 		}
 
-		console.log(`Sending file to Whisper API, size: ${stats.size} bytes`);
+		console.log(`Sending file to Whisper API for guild ${guildId}, size: ${stats.size} bytes`);
 		
 		// Create form data with the audio file
 		const formData = new FormData();
@@ -76,7 +85,7 @@ export async function createWhisperTranscription(filePath, sessionState = null) 
 			{
 				headers: {
 					...formData.getHeaders(),
-					Authorization: `Bearer ${OPENAI_API_KEY}`,
+					Authorization: `Bearer ${apiKey}`,
 				},
 				timeout: 60000, // 60 second timeout for longer audio clips
 			},
