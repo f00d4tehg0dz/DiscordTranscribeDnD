@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import Summary from '@/models/Summary';
-import { generateCliffNotes } from '../../../../lib/summary';
+import { generateCliffNotes } from '@/lib/summary';
 
 export async function POST(request: Request) {
   try {
@@ -35,8 +35,17 @@ export async function POST(request: Request) {
       );
     }
 
+    // Get OpenAI API key from environment
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: 'OpenAI API key not configured' },
+        { status: 500 }
+      );
+    }
+
     // Generate new cliff notes with additional rules
-    const newCliffNotes = await generateCliffNotes(decryptedSummary, rules);
+    const newCliffNotes = await generateCliffNotes(decryptedSummary, apiKey, rules);
 
     // Encrypt and save the new cliff notes
     summary.encryptCliffNotes(newCliffNotes);
