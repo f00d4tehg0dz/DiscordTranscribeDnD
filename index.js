@@ -92,7 +92,7 @@ const client = new Client({
 
 client.commands = new Collection();
 
-const token = process.env.TOKEN;
+const token = process.env.DISCORD_TOKEN;
 // We'll get these from the database now
 // const guildId = process.env.GUILD_ID;
 // const voiceChannelId = process.env.VOICE_CHANNEL_ID;
