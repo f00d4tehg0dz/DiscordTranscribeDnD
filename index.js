@@ -2,6 +2,7 @@ import DiscordJS from 'discord.js';
 const { Client, Collection, Events, GatewayIntentBits, ChannelType, PermissionFlagsBits } = DiscordJS;
 import { joinVoiceChannel, VoiceConnectionStatus, EndBehaviorType } from '@discordjs/voice';
 import { REST, Routes, SlashCommandBuilder } from 'discord.js';
+
 import * as prism from 'prism-media';
 import 'dotenv/config';
 import { createWhisperTranscription } from './utility/whisper.js';
@@ -11,7 +12,10 @@ import { fileURLToPath } from 'url';
 import { convertToWav } from './utility/convertAudio.js';
 import { registerGuild, getGuildConfig, updateSummaryInterval, getAllActiveGuilds, deactivateGuild, connectDB } from './utility/database.js';
 import { ServerConfig } from './models/ServerConfig.js';
+import { getServerModels, closeAllConnections } from './utility/serverDatabase.js';
 import { generateSummary, generateCliffNotes, splitSummaryForDiscord } from './utility/summary.js';
+import { Summary } from './models/Summary.js';
+import { Campaign } from './models/Campaign.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,7 +92,7 @@ const client = new Client({
 
 client.commands = new Collection();
 
-const token = process.env.DISCORD_TOKEN;
+const token = process.env.TOKEN;
 // We'll get these from the database now
 // const guildId = process.env.GUILD_ID;
 // const voiceChannelId = process.env.VOICE_CHANNEL_ID;
