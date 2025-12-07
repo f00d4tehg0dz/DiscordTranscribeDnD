@@ -90,7 +90,7 @@ Before setting up the bot, ensure you have:
 
 1. **Clone and install dependencies:**
    ```bash
-   git clone https://github.com/yourusername/DiscordTranscribeDnD.git
+   git clone https://github.com/f00d4tehg0dz/DiscordTranscribeDnD.git
    cd DiscordTranscribeDnD
    npm install
    ```
@@ -149,7 +149,7 @@ Before setting up the bot, ensure you have:
 
 | Variable | Description | Required | Example |
 |----------|-------------|----------|---------|
-| `DISCORD_TOKEN` | Your Discord bot token | ✅ | `MTIzNDU2Nzg5MDEyMzQ1Njc4.GhIjKl.MnOpQrStUvWxYzAbCdEfGhIjKlMnOpQrStUvWx` |
+| `DISCORD_TOKEN` | Your Discord bot token | ✅ | `xxxx` |
 | `MONGODB_URI` | Default MongoDB connection string | ✅ | `mongodb://localhost:27017/dnd-transcriptions` |
 | `ENCRYPTION_KEY` | 32-byte base64 encryption key | ✅ | Generate with: `openssl rand -base64 32` |
 
@@ -490,41 +490,11 @@ Automatic cleanup runs daily:
 
 ### Getting Help
 
-- **Issues:** [GitHub Issues](https://github.com/yourusername/DiscordTranscribeDnD/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/yourusername/DiscordTranscribeDnD/discussions)
-- **Documentation:** [Wiki](https://github.com/yourusername/DiscordTranscribeDnD/wiki)
+- **Issues:** [GitHub Issues](https://github.com/f00d4tehg0dz/DiscordTranscribeDnD/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/f00d4tehg0dz/DiscordTranscribeDnD/discussions)
+- **Documentation:** [Wiki](https://github.com/f00d4tehg0dz/DiscordTranscribeDnD/wiki)
 
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **OpenAI** for the Whisper API
-- **Discord.js** for the Discord integration
-- **MongoDB** for data storage
-- **D&D Community** for inspiration and feedback
-
-## 🔮 Roadmap
-
-### Recently Added Features ✅
-- [x] **Per-server API key management** - Each server uses its own OpenAI API key
-- [x] **Custom MongoDB configuration** - Use your own database instance
-- [x] **Encrypted credential storage** - All sensitive data encrypted with AES-256-GCM
-- [x] **Connection testing** - Validate API keys and database connections
-- [x] **Enhanced security** - Admin-only configuration with encrypted storage
-
-### Upcoming Features
-- [ ] Multi-language support
-- [ ] Real-time transcription streaming
-- [ ] Character relationship mapping
-- [ ] Campaign timeline visualization
-- [ ] Mobile app companion
-- [ ] Integration with D&D Beyond
-- [ ] Voice command support
-- [ ] Advanced analytics dashboard
-- [ ] Database migration tools
-- [ ] API usage analytics
-- [ ] Backup and restore functionality
-
 ---

@@ -1,13 +1,10 @@
 import { formatTime, formatMessageContent, timeSince } from './formatting.js';
 import { connectDB } from './database.js';
-import { Summary } from '../models/Summary.js';
-import { Campaign } from '../models/Campaign.js';
 import { SessionState } from '../models/SessionState.js';
 import { ServerConfig } from '../models/ServerConfig.js';
 import { getServerModels } from './serverDatabase.js';
 import crypto from 'crypto';
 import { client } from '../index.js';
-import mongoose from 'mongoose';
     
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
 
@@ -91,43 +88,10 @@ const UNWANTED_PHRASES = [
     'Use the following format for the transcription, but only when appropriate.',
     'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
     'This is a Dungeons & Dragons session with fantasy terms, character names, and role-playing game terminology. Use the following format for the transcription.',
-    'Use emojis to indicate the tone of the dialogue, but only when appropriate.',
     'Use emojis to indicate the tone of the dialogue, but only when appropriate, but not when they enhance the emotional context or action.',
     'Session Summary:',
     'Participants:',
     'Summary:',
-    'Thank you for listening!',
-    'Thank you for watching!',
-    'Thank you for watching! 🙂',
-    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but only when they enhance the emotional context or action. Thank you for watching!',
-    '🙏🏼',
-    'Use the following format for the transcription, but only when appropriate.',
-    'Use the following format for the transcription, but only when appropriate, but only when appropriate.',
-    'Use emojis to indicate the tone of the dialogue, but only when appropriate.',
-    'Use emojis to indicate the tone of the dialogue, but only when appropriate, but not when they enhance the emotional context or action.',
-    'Session Summary:',
-    'Participants:',
-    'Summary:',
-    'Cliff Notes:',
-    '[Lorelei (LUNA)]:',
-    'context',
-    '(DISCORD USERNAME):',
-    '[Aris (DISCORD USERNAME)]:',
-    'Please reattach the audio file',
-    '[Character Name (DISCORD USERNAME)]:',
-    '[Luna (MoonlitMystic)]:',
-    '[Character Name]:',
-    '[Template (DISCORD USERNAME)]:',
-    '[Arthur (DISCORD USERNAME)]:',
-    '[Liam (DISCORD USERNAME)]:',
-    '[Adventurer (USERNAME):',
-    '[[Sorcerer (DISCORD USERNAME)]:',
-    '[Sir Gareth (DISCORD USERNAME)]:',
-    '[Player 1 (DISCORD USERNAME)]:',
-    '[Zarix (DISCORD USERNAME)]:',
-    '[Athena (DISCORD USERNAME)]:',
-    '[DM (DISCORD USERNAME)]:',
-    '[Character Name (DISCORD USERNAME)]: [Dialogue].'
 ];
 
 function cleanSummaryText(text) {

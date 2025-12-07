@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const token = process.env.TOKEN;
+const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID || '';
 const guildId = process.env.GUILD_ID;
 

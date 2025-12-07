@@ -9,7 +9,7 @@ services:
       - ./temp:/usr/src/app/temp
       - ./logs:/usr/src/app/logs
     environment:
-      - TOKEN=${TOKEN}
+      - TOKEN=${DISCORD_TOKEN}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - MONGODB_URI=${MONGODB_URI}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
