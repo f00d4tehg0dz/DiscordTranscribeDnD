@@ -12,10 +12,7 @@ import { fileURLToPath } from 'url';
 import { convertToWav } from './utility/convertAudio.js';
 import { registerGuild, getGuildConfig, updateSummaryInterval, getAllActiveGuilds, deactivateGuild, connectDB } from './utility/database.js';
 import { ServerConfig } from './models/ServerConfig.js';
-import { getServerModels, closeAllConnections } from './utility/serverDatabase.js';
 import { generateSummary, generateCliffNotes, splitSummaryForDiscord } from './utility/summary.js';
-import { Summary } from './models/Summary.js';
-import { Campaign } from './models/Campaign.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -622,7 +619,7 @@ client.on(Events.InteractionCreate, async interaction => {
 			const serverConfig = await ServerConfig.findOne({ guildId: interaction.guildId });
 			if (!serverConfig || !serverConfig.openaiApiKey) {
 				return interaction.reply({ 
-					content: '❌ **No OpenAI API key configured!**\n\nBefore registering, you need to set up your OpenAI API key:\n\n1. Get an API key from [OpenAI Platform](https://platform.openai.com/api-keys)\n2. Use `/apikey set <your-key>` to configure it\n3. Then use `/register` again\n\n**Why do I need this?**\nThe bot uses your API key to transcribe audio and generate summaries. This ensures you control your own costs and usage.', 
+					content: '**No OpenAI API key configured!**\n\nBefore registering, you need to set up your OpenAI API key:\n\n1. Get an API key from [OpenAI Platform](https://platform.openai.com/api-keys)\n2. Use `/apikey set <your-key>` to configure it\n3. Then use `/register` again\n\n**Why do I need this?**\nThe bot uses your API key to transcribe audio and generate summaries. This ensures you control your own costs and usage.', 
 					ephemeral: true 
 				});
 			}
@@ -631,7 +628,7 @@ client.on(Events.InteractionCreate, async interaction => {
 			const apiKey = serverConfig.getDecryptedApiKey();
 			if (!apiKey) {
 				return interaction.reply({ 
-					content: '❌ **API key decryption failed!**\n\nPlease reconfigure your API key with `/apikey set <your-key>`', 
+					content: '**API key decryption failed!**\n\nPlease reconfigure your API key with `/apikey set <your-key>`', 
 					ephemeral: true 
 				});
 			}
@@ -664,7 +661,7 @@ client.on(Events.InteractionCreate, async interaction => {
 			await registerGuildCommands(client.user.id, interaction.guildId);
 			
 			const disclaimer = `
-# ✅ DnD Scribe Setup Complete!
+#  DnD Scribe Setup Complete!
 
 **Your server is now configured with:**
 - Voice channel: ${voiceChannel.name}
