@@ -2,51 +2,39 @@
 
 A comprehensive Discord bot that transcribes D&D sessions using OpenAI's Whisper API, generates intelligent summaries, and provides a web interface for viewing session history. Perfect for D&D groups who want to keep detailed records of their adventures.
 
-## 🚀 Quick Start
+## Features
 
-[![Invite Bot](https://img.shields.io/badge/Invite%20Bot-Discord-7289DA?style=for-the-badge&logo=discord)](https://discord.com/oauth2/authorize?client_id=879500808536870952)
-
-## ✨ Features
-
-### 🎙️ Audio Processing
+### Audio Processing
 - **Real-time voice transcription** in Discord voice channels
 - **Multi-user support** with individual speaker identification
 - **Audio chunking** for optimal processing and memory management
 - **Automatic cleanup** of temporary audio files
 - **High-quality transcription** using OpenAI's Whisper API
 
-### 📝 Intelligent Summaries
+### Intelligent Summaries
 - **Automatic summaries** at configurable intervals (default: 30 minutes)
 - **D&D-optimized prompts** for better context understanding
-- **Structured cliff notes** with emojis and categorized sections:
-  - 🎭 Key Roleplay Moments
-  - ⚔️ Combat Highlights
-  - 🎲 Important Rolls & Checks
-  - 🏰 Exploration & Discovery
-  - 💰 Loot & Rewards
-  - 📜 Plot Developments
-  - 🎪 Notable Events
-
-### 🎮 D&D-Specific Features
+- **Structured cliff notes** with emojis and categorized sections
+### D&D-Specific Features
 - **Campaign management** with automatic session numbering
 - **Character name mapping** for consistent transcription
 - **DM identification** and special handling
 - **Fantasy terminology** recognition and context
 - **Session duration tracking** and statistics
 
-### 🔒 Security & Privacy
+### Security & Privacy
 - **End-to-end encryption** for all stored data
 - **MongoDB integration** with secure data storage
 - **User permission controls** for server access
 - **Data retention policies** with automatic cleanup
 
-### 🌐 Web Interface
+### Web Interface
 - **Session history browser** with campaign organization
 - **Search functionality** across all sessions
 - **Export capabilities** for offline reading
 - **Responsive design** for mobile and desktop
 
-## 📋 Prerequisites
+## Prerequisites
 
 Before setting up the bot, ensure you have:
 
@@ -57,7 +45,7 @@ Before setting up the bot, ensure you have:
 - **OpenAI API Key** with access to Whisper API
 - **Discord Server** with admin permissions
 
-## 🛠️ Installation
+## Installation
 
 ### Method 1: Docker (Recommended)
 
@@ -149,9 +137,9 @@ Before setting up the bot, ensure you have:
 
 | Variable | Description | Required | Example |
 |----------|-------------|----------|---------|
-| `DISCORD_TOKEN` | Your Discord bot token | ✅ | `MTIzNDU2Nzg5MDEyMzQ1Njc4.GhIjKl.MnOpQrStUvWxYzAbCdEfGhIjKlMnOpQrStUvWx` |
-| `MONGODB_URI` | Default MongoDB connection string | ✅ | `mongodb://localhost:27017/dnd-transcriptions` |
-| `ENCRYPTION_KEY` | 32-byte base64 encryption key | ✅ | Generate with: `openssl rand -base64 32` |
+| `DISCORD_TOKEN` | Your Discord bot token | | `xxxxxxxxxxxxxxxxxxxxx` |
+| `MONGODB_URI` | Default MongoDB connection string | | `mongodb://localhost:27017/dnd-transcriptions` |
+| `ENCRYPTION_KEY` | 
 
 **Note:** OpenAI API keys and custom MongoDB configurations are now managed per-server through Discord commands for enhanced security and user control.
 
@@ -182,7 +170,7 @@ Before setting up the bot, ensure you have:
    - Use the generated URL to invite your bot
    - Or use: `https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=3145728&scope=bot%20applications.commands`
 
-## 🎮 Usage
+## Usage
 
 ### Server Setup
 
@@ -299,7 +287,7 @@ Before setting up the bot, ensure you have:
    - Cliff notes with key moments
    - Data saved to your database (default or custom)
 
-## 🏗️ Architecture
+##  Architecture
 
 ### Components
 
@@ -324,7 +312,7 @@ Before setting up the bot, ensure you have:
 3. **Processing:** Text → Context analysis → Summary generation (using server's API key)
 4. **Storage:** Encrypted data → Server-specific MongoDB → Web interface
 
-## 🚀 Enhanced Features
+##  Enhanced Features
 
 ### **Per-Server Configuration**
 - **Individual API Keys:** Each Discord server uses its own OpenAI API key
@@ -344,7 +332,7 @@ Before setting up the bot, ensure you have:
 - **Admin Controls:** Only server administrators can configure settings
 - **Secure Transmission:** All data encrypted in transit and at rest
 
-## 🔒 Security & Privacy
+##  Security & Privacy
 
 ### Data Protection
 - **Encryption:** All summaries and credentials encrypted with AES-256-GCM
@@ -362,7 +350,7 @@ Before setting up the bot, ensure you have:
 - Use custom MongoDB for production environments
 - Regularly test API key and database connections
 
-## 🐳 Docker Deployment
+##  Docker Deployment
 
 ### Production Setup
 
@@ -391,7 +379,7 @@ The included `Dockerfile` and `docker-compose.yml` provide:
 - Automatic restart policies
 - Network isolation
 
-## 🧪 Development
+##  Development
 
 ### Local Development
 
@@ -424,15 +412,7 @@ npm run test:coverage
 npm run lint
 ```
 
-### Contributing
-
-1. Fork the repository
-2. Create feature branch: `git checkout -b feature/amazing-feature`
-3. Commit changes: `git commit -m 'Add amazing feature'`
-4. Push to branch: `git push origin feature/amazing-feature`
-5. Open Pull Request
-
-## 📊 Monitoring & Maintenance
+## Monitoring & Maintenance
 
 ### Health Checks
 
@@ -455,7 +435,7 @@ Automatic cleanup runs daily:
 - Old log files
 - Expired sessions
 
-## 🆘 Troubleshooting
+## Troubleshooting
 
 ### Common Issues
 
@@ -488,47 +468,9 @@ Automatic cleanup runs daily:
 - Test with `/mongodb test`
 - Check firewall settings
 
-### Getting Help
-
-- **Issues:** [GitHub Issues](https://github.com/yourusername/DiscordTranscribeDnD/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/yourusername/DiscordTranscribeDnD/discussions)
-- **Documentation:** [Wiki](https://github.com/yourusername/DiscordTranscribeDnD/wiki)
-
-## 📄 License
+## License
 
 This project is proprietary and not open source.
 
 Unauthorized copying, use, modification, or distribution of this code
 is strictly prohibited.
-
-
-## 🙏 Acknowledgments
-
-- **OpenAI** for the Whisper API
-- **Discord.js** for the Discord integration
-- **MongoDB** for data storage
-- **D&D Community** for inspiration and feedback
-
-## 🔮 Roadmap
-
-### Recently Added Features ✅
-- [x] **Per-server API key management** - Each server uses its own OpenAI API key
-- [x] **Custom MongoDB configuration** - Use your own database instance
-- [x] **Encrypted credential storage** - All sensitive data encrypted with AES-256-GCM
-- [x] **Connection testing** - Validate API keys and database connections
-- [x] **Enhanced security** - Admin-only configuration with encrypted storage
-
-### Upcoming Features
-- [ ] Multi-language support
-- [ ] Real-time transcription streaming
-- [ ] Character relationship mapping
-- [ ] Campaign timeline visualization
-- [ ] Mobile app companion
-- [ ] Integration with D&D Beyond
-- [ ] Voice command support
-- [ ] Advanced analytics dashboard
-- [ ] Database migration tools
-- [ ] API usage analytics
-- [ ] Backup and restore functionality
-
----
