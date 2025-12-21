@@ -496,7 +496,11 @@ Automatic cleanup runs daily:
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is proprietary and not open source.
+
+Unauthorized copying, use, modification, or distribution of this code
+is strictly prohibited.
+
 
 ## 🙏 Acknowledgments
 
